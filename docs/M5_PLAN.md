@@ -33,6 +33,10 @@
   输出 deterministic metrics、threshold metrics、mixture/mean-component NLL、
   ensemble/Gaussian-mean CRPS、coverage 和 variogram score；默认 batch size 1
   以控制显存，并记录 MC 样本数。
+- MC evaluator 同时输出 per-lead Pearson 相关和按预测不确定性分箱的 MAE：
+  不确定性定义为 MC sample VIL fields 的 std，当前 bin 边界为
+  `[0,0.01,0.02,0.05,0.1,0.2,0.5,1.0]`。2-window×2-sample debug smoke 中
+  overall Pearson=0.476、mean error 随不确定性 bin 上升。
 - `scripts/uncertainty_diagnostics.py`：单个 validation window 的 local/global
   variance、loading RMS、global covariance contribution、decoder variance 和
   PNG/NPZ 输出；用于 global uncertainty diagnostics 的第一版。
@@ -41,7 +45,7 @@
   `docs/ABLATIONS.md`。`model.use_global_loading: false` 分支已有测试。
 - 已完成一个受控 debug 消融：multimodal vs VIL-only deterministic（同 split/
   seed/epoch），两者指标非常接近；仅用于验证配置，正式消融仍待完整数据。
-- 当前 59 个 pytest 通过。
+- 当前 60 个 pytest 通过。
 - 小规模 smoke：
   - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、
     ensemble CRPS=0.2655、variogram=295.7（n_pairs=672）；
@@ -56,6 +60,7 @@
 - 消融正式训练：Model A/B/C、VIL-only、不同 K、去掉 reconstruction/loading；
   模态缺失输入测试尚待实现。
 - Uncertainty diagnostics：已能做单窗口 local/global variance、loading RMS、
-  global covariance contribution、decoder variance 的图/数组输出；完整 validation
-  集聚合、误差—不确定性关系和完整 loading-map 报告仍待完成。
+  global covariance contribution、decoder variance 的图/数组输出，并在 MC
+  evaluator 中给出误差—不确定性相关/分箱结果；完整 validation 集聚合和完整
+  loading-map 报告仍待完成。
 - Reliability curve、Energy Score（可选）和最终论文级表格/图。

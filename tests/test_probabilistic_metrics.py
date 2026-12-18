@@ -9,6 +9,7 @@ from sevir_hwlm.metrics.probabilistic import (
     ensemble_crps,
     gaussian_crps,
     mixture_gaussian_nll,
+    pearson_from_sums,
     variogram_score,
 )
 
@@ -23,6 +24,13 @@ def test_gaussian_crps_known_values() -> None:
     assert abs(crps[1].item() - 1.0) < 1e-2
     assert crps[2].item() > 0
     assert torch.isfinite(crps).all()
+
+
+def test_pearson_from_sums() -> None:
+    # y = 2x for x in {0, 1, 2}: perfect correlation.
+    assert pearson_from_sums(3, 3.0, 6.0, 5.0, 20.0, 10.0) == 1.0
+    assert pearson_from_sums(1, 0.0, 0.0, 0.0, 0.0, 0.0) is None
+    assert pearson_from_sums(2, 2.0, 2.0, 2.0, 2.0, 2.0) is None
 
 
 def test_ensemble_crps_single_and_small_ensemble() -> None:

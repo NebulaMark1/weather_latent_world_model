@@ -48,7 +48,8 @@ The staged compute/experiment plan is in
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte
   Carlo evaluator are implemented, and ablation configs are prepared.  Formal
   M3/M4/M5 training, full val/test evaluation and ablation runs remain pending.
-  A first uncertainty-diagnostics script is also implemented.  See
+  A first uncertainty-diagnostics script and error-uncertainty analysis are also
+  implemented.  See
   [docs/M5_PLAN.md](docs/M5_PLAN.md).
 
 ## Environment

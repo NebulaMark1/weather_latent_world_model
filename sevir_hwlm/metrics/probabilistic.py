@@ -9,6 +9,26 @@ import torch
 from ..models.gaussian import clamp_logvar
 
 
+def pearson_from_sums(
+    n: float,
+    sum_x: float,
+    sum_y: float,
+    sum_x2: float,
+    sum_y2: float,
+    sum_xy: float,
+) -> float | None:
+    """Pearson correlation from streaming sums."""
+    if n < 2:
+        return None
+    numerator = float(n) * sum_xy - sum_x * sum_y
+    denominator = math.sqrt(
+        max(0.0, (float(n) * sum_x2 - sum_x * sum_x) * (float(n) * sum_y2 - sum_y * sum_y))
+    )
+    if denominator <= 0:
+        return None
+    return numerator / denominator
+
+
 def gaussian_crps(
     target: torch.Tensor,
     mean: torch.Tensor,

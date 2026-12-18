@@ -26,6 +26,7 @@ from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     ensemble_coverage_membership,
     ensemble_crps,
     gaussian_crps,
+    pearson_from_sums,
     variogram_score,
 )
 from sevir_hwlm.metrics.thresholds import (  # noqa: E402
@@ -221,6 +222,19 @@ def main() -> None:
     }
     variogram_sums = [0.0] * n_leads
     variogram_counts = [0.0] * n_leads
+    uncertainty_edges = [0.0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0]
+    uncertainty_bin_labels = [
+        f"[{uncertainty_edges[b]:g},{uncertainty_edges[b + 1]:g})"
+        for b in range(len(uncertainty_edges) - 1)
+    ] + [f">={uncertainty_edges[-1]:g}"]
+    n_unc_bins = len(uncertainty_edges)
+    corr_names = ("n", "sx", "sy", "sxx", "syy", "sxy")
+    corr_lead = {name: [0.0] * n_leads for name in corr_names}
+    corr_overall = {name: 0.0 for name in corr_names}
+    bin_err_lead = [[0.0] * n_unc_bins for _ in range(n_leads)]
+    bin_count_lead = [[0.0] * n_unc_bins for _ in range(n_leads)]
+    bin_err_overall = [0.0] * n_unc_bins
+    bin_count_overall = [0.0] * n_unc_bins
     n_windows = 0
     t0 = time.time()
     with torch.no_grad():
@@ -337,6 +351,43 @@ def main() -> None:
                 mask=target_mask,
             )
             _accumulate_lead_scores(variogram_sums, variogram_counts, vscores)
+
+            uncertainty_std = sample_fields.std(dim=0)
+            for k in range(n_leads):
+                valid = target_mask[:, k]
+                x = uncertainty_std[:, k][valid].double()
+                y = (
+                    target[:, k] - pred_mean_mix[:, k]
+                ).abs()[valid].double()
+                n = int(x.numel())
+                if n == 0:
+                    continue
+                moments = {
+                    "n": float(n),
+                    "sx": float(x.sum().item()),
+                    "sy": float(y.sum().item()),
+                    "sxx": float((x * x).sum().item()),
+                    "syy": float((y * y).sum().item()),
+                    "sxy": float((x * y).sum().item()),
+                }
+                for name in corr_names:
+                    corr_lead[name][k] += moments[name]
+                    corr_overall[name] += moments[name]
+                for b in range(n_unc_bins):
+                    if b == n_unc_bins - 1:
+                        selected = x >= uncertainty_edges[b]
+                    else:
+                        selected = (x >= uncertainty_edges[b]) & (
+                            x < uncertainty_edges[b + 1]
+                        )
+                    count = int(selected.sum().item())
+                    if count == 0:
+                        continue
+                    error_sum = float(y[selected].sum().item())
+                    bin_err_lead[k][b] += error_sum
+                    bin_count_lead[k][b] += count
+                    bin_err_overall[b] += error_sum
+                    bin_count_overall[b] += count
             n_windows += int(pred_mean_mix.shape[0])
             print(
                 f"batch windows={n_windows} elapsed={time.time() - t0:.1f}s",
@@ -401,6 +452,51 @@ def main() -> None:
                     ),
                     "n_windows": [int(c) for c in variogram_counts],
                 },
+            },
+            "uncertainty_error": {
+                "uncertainty_definition": "std of MC sample VIL fields",
+                "units": "normalized_vil",
+                "bin_edges": uncertainty_edges,
+                "bin_labels": uncertainty_bin_labels,
+                "pearson_per_lead": [
+                    pearson_from_sums(
+                        corr_lead["n"][k],
+                        corr_lead["sx"][k],
+                        corr_lead["sy"][k],
+                        corr_lead["sxx"][k],
+                        corr_lead["syy"][k],
+                        corr_lead["sxy"][k],
+                    )
+                    for k in range(n_leads)
+                ],
+                "pearson_overall": pearson_from_sums(
+                    corr_overall["n"],
+                    corr_overall["sx"],
+                    corr_overall["sy"],
+                    corr_overall["sxx"],
+                    corr_overall["syy"],
+                    corr_overall["sxy"],
+                ),
+                "bin_mean_abs_error_per_lead": [
+                    [
+                        None
+                        if bin_count_lead[k][b] <= 0
+                        else bin_err_lead[k][b] / bin_count_lead[k][b]
+                        for b in range(n_unc_bins)
+                    ]
+                    for k in range(n_leads)
+                ],
+                "bin_counts_per_lead": [
+                    [int(c) for c in bin_count_lead[k]]
+                    for k in range(n_leads)
+                ],
+                "bin_mean_abs_error_overall": [
+                    None
+                    if bin_count_overall[b] <= 0
+                    else bin_err_overall[b] / bin_count_overall[b]
+                    for b in range(n_unc_bins)
+                ],
+                "bin_counts_overall": [int(c) for c in bin_count_overall],
             },
         },
         "elapsed_sec": time.time() - t0,

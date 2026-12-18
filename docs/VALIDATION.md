@@ -313,3 +313,16 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   SUCR=0.8253、BIAS=1.0199；
 - 差异很小，且 debug split 数据量小，不能据此判断 IR 模态价值。本结果验证了
   VIL-only 配置和数据/训练路径；正式消融仍待完整数据和正式 val/test。
+
+## 2026-12-18：误差—不确定性分析
+
+- `evaluate_probabilistic.py` 现在按 lead 计算预测 std（MC sample VIL fields 的
+  std）与绝对误差的 Pearson 相关，并按不确定性 bin
+  `[0,0.01,0.02,0.05,0.1,0.2,0.5,1.0]` 汇总平均绝对误差；新增
+  `pearson_from_sums` 及其单测。
+- hierarchical 20-epoch debug checkpoint、2 windows ×2 samples smoke：
+  overall Pearson=0.476，per-lead 约 0.58（5min）到 0.41（60min）；
+  mean absolute error 随不确定性 bin 大体上升（0.006→0.077→0.153 等，样本数
+  少的最高 bin 不稳定）。这验证了误差—不确定性关系 pipeline；2 个 MC sample
+  的结果不能作为正式结论。
+- 当前 60 个 pytest 全部通过。
