@@ -54,13 +54,15 @@
   约 1e-5 或更小。这一实现修正了 M3_PLAN 初稿中“默认按 sum”的预设，但 sum 和
   per-dim 两套数值都会记录。
 - Stage B loss：forecast masked Gaussian NLL + beta * KL + 0.1 * history masked
-  Gaussian NLL reconstruction。模型选择用 validation forecast NLL；当前 validation
-  每个 batch 只采样一次，`val_mc_samples=20` 留给 M5 的概率评估实现。
+  Gaussian NLL reconstruction。模型选择用 validation forecast NLL；validation
+  已改为使用 `training.val_mc_samples` 条完整 stochastic rollout 的 mixture NLL、
+  mixture mean 确定性指标和 ensemble CRPS，并固定 validation seed、恢复训练 RNG。
+  已有 Stage B/C checkpoint 是在此修复前训练和 early-stop 的。
 - Stage A 初始化：`load_stage_a_weights` 使用 `strict=False` 但显式检查 unexpected
   keys，并返回 new/missing keys；`scripts/train.py --init-from` 只复用 encoder/fusion/
   ConvGRU/prior/posterior mean 主干/decoder 主干和 mean head，6 个 logvar head keys
   重新初始化。debug Stage A checkpoint 已实测。
-- 验证：当时 50 个 pytest（当前 63，见 docs/VALIDATION）；合成 local Gaussian smoke 和真实 partial-VIL debug split
+- 验证：当时 50 个 pytest（当前 67，见 docs/VALIDATION）；合成 local Gaussian smoke 和真实 partial-VIL debug split
   1 epoch（从 debug Stage A checkpoint 初始化）均通过。这些是 pipeline 验证，
   不是正式结果。
 
@@ -82,7 +84,7 @@
 - 未来 12 步只用 global/local prior 和 ConvGRU；每个未来步重新采样 g 和 z。
 - `scripts/train.py --init-from` 可加载 Stage A 或 Local Gaussian checkpoint；
   从 local debug checkpoint 初始化 hierarchical model 有 32 个新 key。
-- 验证：当时 50 个 pytest（当前 63，见 docs/VALIDATION；含 hierarchical KL Monte Carlo、global/local loading 梯度、
+- 验证：当时 50 个 pytest（当前 67，见 docs/VALIDATION；含 hierarchical KL Monte Carlo、global/local loading 梯度、
   imagine 不调用 encoder、builder/初始化）；GPU batch 4 稳态 0.396 s/step、
   peak 24.95 GB；合成与真实 partial-VIL debug smoke 通过。
 - 待完成：loading map/global covariance contribution 的完整诊断输出，以及正式
@@ -102,7 +104,8 @@
 - Variogram Score 使用 Scheuerer & Hamill 的标准形式：`p=0.5`，比较
   `|y_i-y_j|^p` 与 `E|X_i-X_j|^p`，不取 p 次根；空间对同时覆盖相邻/中等/远距离
   并包含两个方向（384×384 当前 672 对）；missing pixel 使相关对失效。
-- Energy Score 使用 p=2、valid VIL 场的
-  `E||X-y||² - 0.5 E||X-X'||²`；是空间/multivariate 分数（对 valid pixels 求和），
-  不是 per-pixel 平均。
+- Energy Score 默认使用 p=1、valid VIL 场的
+  `E||X-y|| - 0.5 E||X-X'||`（Euclidean L2 norm），保留 mask，并可通过
+  `max_pixels` 降采样；p=2 仅保留用于对照，其样本估计退化为集合均值的平方误差。
+  同时输出 predictive variance 的 latent-induced 与 decoder conditional 分解。
 - 完整 uncertainty diagnostics 聚合和消融正式实验仍待完成。

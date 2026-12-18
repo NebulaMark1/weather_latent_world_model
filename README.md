@@ -60,9 +60,13 @@ The staged compute/experiment plan is in
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte
   Carlo evaluator are implemented, and ablation configs are prepared.  Formal
   M3/M4/M5 training, full val/test evaluation and ablation runs remain pending.
-  A 32-window official-staged-val subset MC=20 evaluation has been run for
-  Stage B/C: Stage C has better mixture NLL/CRPS/Variogram/Energy and near-nominal
-  90% coverage than Stage B, while full deterministic metrics still favor Stage A.
+  Fair MC=20 evaluations on 32- and 128-window official-staged-val subsets have
+  been run for Stage B/C/C-no-loading with the fixed p=1 Energy Score and
+  latent/decoder variance decomposition.  Stage C has better mixture NLL/CRPS/
+  Energy than Stage B; no-loading is mixed; latent-induced variance is only
+  ~2-4e-5 while decoder conditional variance is ~6e-3.
+  Validation now implements `training.val_mc_samples` with fixed RNG isolation.
+  See [docs/RESULTS.md](docs/RESULTS.md) for the consolidated numbers.
   A staged official VIL-only deterministic ablation is essentially tied with
   the multimodal Stage A on val (MSE 505.03 vs 507.09; CSI16 0.7470 vs 0.7472).
   A staged no-reconstruction ablation is slightly worse than Stage A on every

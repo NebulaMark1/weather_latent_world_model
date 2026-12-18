@@ -355,7 +355,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   欠覆盖。正式评估需用 MC=20 和正式模型重新测量。
 - 当前 60 个 pytest 全部通过。
 
-## 2026-12-18：Energy Score
+## 2026-12-18：Energy Score（p=2 历史实现，后被 p=1 修复取代）
 
 - 新增 `energy_score_per_frame`（p=2；利用样本均值计算 pairwise term）和
   `evaluate_probabilistic.py` 输出：`energy_score.per_lead/overall`。
@@ -390,7 +390,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - local debug checkpoint、1 window CPU smoke：IR107 missing 时两种 evaluator
   仍输出有限指标，MSE≈70.34（同一窗口完整输入 MSE≈70.19）；这是 pipeline
   验证，不是正式缺失模态结论。
-- 当前 63 个 pytest 通过。
+- 当前 67 个 pytest 通过。
 
 ## 2026-12-18：内部 2018-val Stage A pilot 完成
 
@@ -418,7 +418,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - VIL input 缺失时明显退化；IR input 缺失在这个内部 val 上影响较小。
 - 此前基于 epoch 4 的 4-window CPU smoke 已被本结果取代。
 - 第一次 GPU AMP 评测暴露 fusion mask 的 `-1e9` fill 在 fp16 下溢出；已改为
-  `torch.finfo(logits.dtype).min`，并加入 AMP 兼容性单测；当前 63 个 pytest 通过。
+  `torch.finfo(logits.dtype).min`，并加入 AMP 兼容性单测；当前 67 个 pytest 通过。
 
 ## 2026-12-18：2019 val IR107 文件检查
 
@@ -500,7 +500,10 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   在 epoch 1 就被选为 best（后续验证 NLL 持续退化），这一结果也受到 early stop
   和初始化方式影响，需要正式训练与更充分的 KL/epoch 协议验证。
 
-## 2026-12-18：Stage B/C 官方 staged val 32-window MC=20 评估
+## 2026-12-18：Stage B/C 官方 staged val 32-window MC=20 评估（p=2 历史结果）
+
+本节记录修复前的 p=2 Energy Score 结果；p=1 修复后的公平评估见文末
+“Phase 1 指标与验证协议修复”。
 
 - 同一官方 staged val 的 32-window 子集、MC=20、batch=2、AMP、reliability：
 
@@ -518,9 +521,9 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - Stage C 在该子集的概率指标上优于 Stage B，且 90% coverage 接近 nominal；
   子集只有 32 windows，不能当作正式全量结果。Stage B/C 的全局 deterministic
   MSE/CSI 仍差于 Stage A，且 A/B/C 初始化和目标函数不同。
-- 备注：当前 local/hierarchical trainer 的 validation 仍每个 batch 采样一次，
-  没有使用 `training.val_mc_samples=20`；B/C 的 early-stop 决策可能受单样本
-  NLL 噪声影响，正式训练前需要明确 validation 采样/选择协议。
+- 历史备注：当时 local/hierarchical trainer 的 validation 每个 batch 采样一次，
+  没有使用 `training.val_mc_samples=20`；后续已实现 MC validation 并固定
+  validation seed。
 
 ## 2026-12-18：正式 staged VIL-only 消融完成
 
@@ -571,3 +574,27 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
     ir107 mean=-18.0843/std=27.5611。
 - 已用 `configs/pilot_stage_a.yaml` 在 1,254-event manifest 上启动 debug job
   **1304**（2h）；日志 `outputs/slurm/stage-a-scale1254-debug.log`。
+
+## 2026-12-18：Phase 1 指标与验证协议修复
+
+- `.gitignore` 的 `data/` 改为 `/data/`，新增并跟踪 `sevir_hwlm/data/` 源代码；
+  原始 SEVIR 数据仍不进入 git。
+- Energy Score 改为默认 p=1 Euclidean distance（L2 norm 一次方），保留 mask，
+  支持 `max_pixels` 降采样；p=2 保留作对照。新增测试覆盖“均值相同、联合分布
+  不同”的 ensembles（p=1 不同、p=2 退化为 0）以及 mask/降采样。
+- Trainer validation 已实现 `training.val_mc_samples`：
+  - 每个 validation batch 做 S 条完整 stochastic rollout；
+  - mixture mean = component mean 平均；
+  - mixture NLL 用 logsumexp，prediction CRPS 用 S 个 decoder field samples；
+  - 确定性 MSE/MAE 使用 mixture mean；
+  - validation 使用固定 seed（默认 `seed + 100003`），结束后恢复训练 RNG；
+  - 新增测试验证 2×rollout 混合均值/NLL、确定性指标和 RNG 隔离。
+- 新增 `predictive_variance_decomposition`：`Var_s(component mean)` 为
+  latent-induced，`mean_s(component variance)` 为 decoder conditional，
+  total 为两者之和；MC evaluator 与 validation 都会记录。
+- 现有 Stage B/C/C-no-loading checkpoint 是修复前按单样本 validation 训练和
+  early-stop 的；没有重新训练，先用新指标做公平评估。
+- 公平评估（seed=0、MC=20、p=1）：32 windows 已复现；128 windows 结果见
+  `docs/RESULTS.md` 第 6 节。128-window 上 Stage C 的 NLL/CRPS/Energy/MSE
+  优于 Stage B；C-no-loading 为混合结果，latent variance 远小于 decoder variance。
+- 当前 67 个 pytest 通过。

@@ -43,9 +43,15 @@
 - MC evaluator 每个 lead 输出 predictive std / predictive variance（MC sample VIL
   fields 的 population std），用于检查不同预报时效的预测方差；MC=1 的 CPU smoke
   中 std=variance=0、Pearson=None，符合单样本预期。
-- 新增 energy score（p=2，基于 MC sample VIL fields）：按
-  `E||X-y||^2 - 0.5 E||X-X'||^2` 计算，使用 valid pixel；当前 MC=1 CPU smoke
-  中退化为 valid pixel squared-error 之和（约 903.7）。
+- 修复 Energy Score：默认 p=1 的 Euclidean distance（L2 范数的一次方），
+  mask 保留有效像素，`max_pixels` 可确定性降采样；p=2 仅保留作对照。
+  测试覆盖“均值相同但联合分布不同”的 ensemble，确认 p=1 可区分而 p=2 退化。
+- 新增 `mixture_variance_decomposition` 和 MC evaluator 输出：
+  `Var_s(component_mean)`（latent-induced）、`mean_s(component_variance)`
+  （decoder conditional）以及 `total = latent + decoder`。
+- validation 已实现 `training.val_mc_samples`：多条完整 stochastic rollout 的
+  mixture mean / mixture NLL / ensemble CRPS，确定性指标使用 mixture mean；
+  validation seed 固定且恢复训练 RNG。
 - `scripts/summarize_evaluations.py`：把多个 deterministic/probabilistic eval
   JSON 汇总为 CSV/Markdown 对比表（NLL/CRPS/Variogram/Energy/coverage/
   threshold metrics）；已在 debug eval 文件上验证。
@@ -57,13 +63,21 @@
   `docs/ABLATIONS.md`。`model.use_global_loading: false` 分支已有测试。
 - 已完成一个受控 debug 消融：multimodal vs VIL-only deterministic（同 split/
   seed/epoch），两者指标非常接近；仅用于验证配置，正式消融仍待完整数据。
-- 当前 63 个 pytest 通过。
+- 当前 67 个 pytest 通过。
 - 小规模 smoke：
   - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、
     ensemble CRPS=0.2655、variogram=295.7（n_pairs=672）；
   - hierarchical debug checkpoint，2 windows ×2 samples：mixture NLL=-0.8618、
     ensemble CRPS=0.2226、variogram=240.1；coverage 在只有 2 个样本时不可作为
     可靠结果，仅用于验证 pipeline。
+- 8/18 更新后的公平 checkpoint 评估（同一 seed=0、MC=20、p=1 Energy Score）：
+  - 32-window：Stage B NLL=-2.3007、CRPS=0.0448、Energy=29.15；
+    Stage C NLL=-2.5627、CRPS=0.0363、Energy=23.86；
+  - 128-window：Stage B NLL=-2.2054、CRPS=0.0428、Energy=27.45；
+    Stage C NLL=-2.3741、CRPS=0.0359、Energy=23.29；
+    C-no-loading NLL=-2.3464、CRPS=0.0364、Energy=23.72；
+  - 128-window 上 latent-induced variance 约 2–4e-5，decoder conditional
+    variance 约 6e-3，后者占绝大部分。
 - 官方 staged val 的 32-window 子集、MC=20：
   - Stage B local：mixture NLL=-2.3007、CRPS ensemble=0.0448、coverage
     0.5/0.9=0.6065/0.8647、Variogram=21.05、EnergyScore=1682.69；

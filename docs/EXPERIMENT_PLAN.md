@@ -112,8 +112,9 @@
   global KL per dim=0.0052）。
 - M5：Gaussian/ensemble CRPS、mixture Gaussian NLL、coverage、variogram 指标和
   MC evaluator 已实现；local/hierarchical debug checkpoint 的小规模 MC smoke 通过。
-  官方 staged val 32-window 子集 MC=20 已跑通：Stage C 的 mixture NLL/CRPS/
-  variogram/Energy Score 优于 Stage B，90% coverage 接近 nominal。完整 val/test
+  官方 staged val 的 32/128-window 子集 MC=20 已跑通：Stage C 的 mixture NLL/CRPS/
+  Energy Score 优于 Stage B；C-no-loading 为混合结果。32/128 window 对比使用
+  相同 seed、MC=20 和 p=1 Energy Score；完整 val/test
   的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待完成；
   VIL-only、K=4/16、no-reconstruction、no-loading 消融配置已准备；已完成
   VIL-only deterministic 的 debug 消融和 staged official 消融（Val MSE 505.03 vs
@@ -121,4 +122,6 @@
   curve、误差—不确定性分析和 Energy Score 已实现；模态缺失评估支持
   `--drop-modalities`。staged no-reconstruction 消融（MSE 513.20 vs Stage A
   507.09）略差；no-loading hierarchical 消融结果混合（NLL/MSE 略差，threshold
-  CSI/SUCR/BIAS 略好，两个 checkpoint 的 global KL 都约 0.005）。当前测试总数 63。
+  CSI/SUCR/BIAS 略好，两个 checkpoint 的 global KL 都约 0.005）。Energy Score
+  已改为 p=1 并加入 latent/decoder variance decomposition；MC validation 使用
+  `training.val_mc_samples`、固定 validation seed 并恢复训练 RNG。当前测试总数 67。

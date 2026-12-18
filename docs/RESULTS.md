@@ -16,7 +16,7 @@
   - `dev_scale1254`：train 1,254 / val 431 / test 181；
 - 规划中的完整 train split 是 19,038 windows；当前仍有多个 2018 block 和完整
   test block 在下载。
-- 当前测试总数：**63 个 pytest 全部通过**。
+- 当前测试总数：**67 个 pytest 全部通过**。
 
 ## 2. staged Stage A/B/C pilots（2019 val，非正式全量）
 
@@ -36,8 +36,10 @@ subset、early stopping 6；Stage B 从 Stage A 初始化，Stage C 从 Stage B 
   epoch 7 的 +1.2842。
 - Stage B/C 都没有超过 Stage A 的 deterministic 指标；当前 staged 数据只有
   537 train events，B/C 存在明显过拟合/验证退化。
-- 另外用 current trainer validation 只对一个 latent sample 计算 NLL，
-  没有使用配置中的 `training.val_mc_samples=20`；正式训练前需明确验证采样协议。
+- `training.val_mc_samples` 的 MC validation 已在后续修改中实现（多条
+  stochastic rollout、mixture mean/NLL、ensemble CRPS、固定 validation seed
+  并恢复训练 RNG）；上述 B/C checkpoint 是在修复前按单样本 validation 训练并
+  early-stop 的，不能代表新验证协议下的训练结果。
 
 ## 3. 内部 2018-val Stage A (非正式)
 
@@ -78,20 +80,30 @@ subset、early stopping 6；Stage B 从 Stage A 初始化，Stage C 从 Stage B 
 
 VIL input 缺失明显退化；IR input 缺失影响较小，方向与 VIL-only 消融一致。
 
-## 6. 概率评估（官方 staged val，32-window 子集，MC=20）
+## 6. 概率评估（官方 staged val，MC=20，p=1 Energy Score）
 
-| 指标 | Stage B local | Stage C hierarchical |
-| --- | ---: | ---: |
-| mixture NLL | -2.3007 | -2.5627 |
-| mean-component NLL | -2.2813 | -2.5366 |
-| CRPS ensemble | 0.0448 | 0.0363 |
-| coverage 0.5 / 0.9 | 0.6065 / 0.8647 | 0.6679 / 0.9046 |
-| Variogram | 21.05 | 19.19 |
-| Energy Score | 1682.69 | 1163.76 |
-| error-uncertainty Pearson | 0.5585 | 0.5748 |
+同一验证子集、MC=20、seed=0 的 128-window 公平评估：
 
-这是 32-window 子集，不是正式全量结果。Stage C 的概率指标优于 Stage B，但
-full-val deterministic MSE/CSI 仍差于 Stage A。
+| 指标 | Stage B local | Stage C hierarchical | C-no-loading |
+| --- | ---: | ---: | ---: |
+| mixture NLL | -2.2054 | -2.3741 | -2.3464 |
+| CRPS ensemble | 0.04281 | 0.03593 | 0.03638 |
+| Energy Score（p=1） | 27.448 | 23.291 | 23.724 |
+| Variogram | 20.914 | 19.148 | 18.857 |
+| encoded MSE | 686.17 | 507.40 | 527.65 |
+| coverage 0.5 / 0.9 | 0.6509 / 0.8718 | 0.6937 / 0.9070 | 0.6975 / 0.9003 |
+| latent-induced variance | 2.01e-5 | 3.57e-5 | 2.82e-5 |
+| decoder conditional variance | 0.006392 | 0.006251 | 0.006022 |
+| total variance | 0.006412 | 0.006286 | 0.006050 |
+
+32-window 子集同样用 seed=0、MC=20、p=1 复现：Stage B 的 mixture NLL=-2.3007、
+CRPS=0.0448、Energy=29.15；Stage C 为 -2.5627、0.0363、23.86；
+C-no-loading 为 -2.5275、0.0371、24.44。
+
+这是 staged val 子集，不是正式全量结果。Stage C 相对 B 在 NLL/CRPS/Energy/MSE
+上更好；C-no-loading 与 C 为混合结果（C 的 NLL/CRPS/Energy/MSE 更好，
+no-loading 的 Variogram 略低、90% coverage 略接近 nominal）。latent-induced
+variance 远小于 decoder conditional variance；总方差基本由 decoder 条件方差构成。
 
 ## 7. Global factor 诊断
 
@@ -108,8 +120,9 @@ full-val deterministic MSE/CSI 仍差于 Stage A。
 
 1. 下载完整 train/val/test 数据，构建完整 19,038-window train manifest，并计算
    train-only IR stats；
-2. 解决 local/hierarchical 的验证 NLL 退化/early stop 问题（更多数据、稳定的
-   validation 采样协议、学习率/KL/正则调整）；
+2. 重新训练 local/hierarchical 并检查新的 MC validation 与 early stop（新协议
+   已实现，但 B/C 旧 checkpoint 尚未在新协议下重训；仍需更多数据和学习率/KL/
+   正则调整）；
 3. 在完整数据上完成正式 Stage A/B/C 训练（80-epoch 配置已存在，尚不能开工）；
 4. 完成 K=4/16、no-loading、no-reconstruction、缺失模态等正式消融；
 5. 在完整 val/test 上用 MC=20 做最终概率评估和论文级表格/图；
