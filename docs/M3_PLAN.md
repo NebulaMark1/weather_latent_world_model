@@ -94,6 +94,9 @@ KL/模型测试）。
 
 仍待完成：
 
+- 已准备 `configs/pilot_stage_b.yaml`：staged 2018-train/2019-val local pilot,
+  20 epochs、max_val_windows 256、early stopping 6；需用 `--init-from` 加载
+  Stage A 共享权重。
 - 真实 VIL 完整文件落盘后的正式检查；
 - Stage A pilot 的 beta/epoch/validation 方案定稿（见 `EXPERIMENT_PLAN.md`）；
 - 正式 local Gaussian 在 train/val 上的训练和评估；

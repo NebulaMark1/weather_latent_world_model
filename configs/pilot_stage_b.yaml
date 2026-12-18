@@ -1,0 +1,8 @@
+extends: local_rssm.yaml
+
+# Stage B (local Gaussian) pilot on the staged 2018 train / 2019 val blocks.
+# Initialize shared weights from a Stage A checkpoint with --init-from.
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6

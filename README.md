@@ -235,6 +235,11 @@ the combined dev manifest and train-only IR stats with
 `scripts/prepare_official_pilot_data.py`, which refuses to finish until both
 train and val events have all raw files present.
 
+The staged local/hierarchical pilots use `configs/pilot_stage_b.yaml`
+(initialize from Stage A with `--init-from`) and `configs/pilot_stage_c.yaml`
+(initialize from Stage B with `--init-from`), also 20 epochs and a 256-window
+validation subset.
+
 ## Local Gaussian (Milestone 3)
 
 The local Gaussian RSSM adds diagonal Gaussian prior/posterior means and

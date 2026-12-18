@@ -98,4 +98,7 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
   prior/posterior global params；现已增加单窗口 case-study diagnostic 脚本，
   但完整 validation 集诊断、误差—不确定性关系仍待完成。
 - 正式 M3/M4 训练、beta/K/epoch 网格、正式 val/test 结果。
+- 已准备 `configs/pilot_stage_c.yaml`：staged 2018-train/2019-val hierarchical
+  pilot, 20 epochs、max_val_windows 256、early stopping 6；需用 `--init-from`
+  加载 Stage B shared checkpoint。
 - 2019 val block 下载和 Stage A official pilot（完整 2018 VIL 文件已验收）。
