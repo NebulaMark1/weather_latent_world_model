@@ -75,3 +75,7 @@
   trainer/evaluator 和初始化已实现；合成 smoke、真实 partial-VIL debug split
   smoke、hierarchical KL Monte Carlo 测试通过。GPU batch 4 0.396 s/step /
   24.95 GB；loading map/global covariance 诊断和正式 M3/M4 训练仍待完成。
+- M5：Gaussian/ensemble CRPS、mixture Gaussian NLL、coverage、variogram 指标和
+  MC evaluator 已实现；local/hierarchical debug checkpoint 的小规模 MC smoke 通过。
+  完整 val/test 的 MC=20 评估、reliability curve、Energy Score、uncertainty
+  diagnostics 和消融实验仍待完成，当前测试总数 56。

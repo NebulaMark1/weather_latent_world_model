@@ -201,3 +201,17 @@ DECISIONS 中的 3.4 h/epoch、11 天等排期估计已修正为约 22–38 min/
 - hierarchical evaluate.py 复算：NLL=-0.85670；global KL=0.1089、local KL
   per-dim=0.28647、global KL per-dim=0.01361。loading map/global covariance
   contribution 诊断尚未输出；这些仍是 debug 结果。
+
+## 2026-12-18：概率指标与 MC evaluator
+
+- 新增 `metrics/probabilistic.py`（Gaussian/ensemble CRPS、mixture Gaussian NLL、
+  ensemble coverage membership、variogram score）和
+  `scripts/evaluate_probabilistic.py`；当前 56 个 pytest 通过。
+- 局部 Gaussian debug checkpoint，2 windows ×2 samples：
+  mixture NLL=-0.6798、mean-component NLL=-0.6797、ensemble CRPS=0.2655、
+  Gaussian-mean CRPS=0.1254、variogram(672 pairs, p=0.5)=295.7。
+- hierarchical debug checkpoint，2 windows ×2 samples：mixture NLL=-0.8618、
+  ensemble CRPS=0.2226、variogram=240.1；elapsed 约 3.0 s。
+- 覆盖率在 2 个 MC samples 下没有统计意义（仅验证 pipeline），默认配置会用
+  20 samples；完整 val/test 的 MC 评估、reliability curve、Energy Score、
+  uncertainty diagnostics 和消融实验仍待完成。

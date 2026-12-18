@@ -1,0 +1,51 @@
+# Milestone 5（概率评估与消融）实现状态
+
+状态（2026-12-18）：概率指标工具和 MC evaluator 已实现并通过小规模 smoke；
+正式 M3/M4/M5 训练、完整 val/test 评估和消融实验仍等待完整数据及正式训练。
+
+## 评估约定
+
+- 每个 MC sample 是一次完整的随机 rollout（observation posterior 和未来 prior
+  都重新采样），`mc_samples` 默认取配置的 `evaluation.mc_samples=20`；
+  `train_mc_samples=1` 不改变训练 loss。
+- 确定性指标（MSE/MAE/CSI/POD/SUCR/BIAS）在 Gaussian mixture 的均值（平均组件
+  mean）上计算；阈值仍在原始 encoded VIL scale 上评估。
+- NLL：
+  - `mixture`：equal-weight Gaussian mixture 的精确 NLL（按项目约定省略
+    `0.5 log(2π)` 常数）；
+  - `mean_component`：每个 component Gaussian NLL 的平均，作为诊断量。
+- CRPS：
+  - `ensemble`：每个 component 抽一个 VIL 场得到的 empirical ensemble CRPS；
+  - `gaussian_mean`：每个 component 的解析 Gaussian CRPS 的平均（诊断量）。
+- Coverage：empirical central interval coverage，默认 levels 0.5/0.9；
+  reliability curve 仍待实现。
+- Variogram Score：`p=0.5`，比较观测 `|y_i-y_j|^p` 与 forecast 的
+  `E|X_i-X_j|^p`（Scheuerer & Hamill 2015 的标准形式，无 p 次根）；
+  空间对同时在相邻/中等/远距离采样并包含两个方向，当前 384×384 网格有 672 对；
+  missing pixel 使相关对失效，分数按选中对的 sum 汇报并记录 pair 数。
+- Energy Score 和完整 reliability/diagnostic 曲线属于后续 M5 工作。
+
+## 已实现
+
+- `sevir_hwlm/metrics/probabilistic.py`：Gaussian CRPS、empirical ensemble CRPS、
+  Gaussian mixture NLL、ensemble coverage membership、Variogram Score；带单元测试。
+- `scripts/evaluate_probabilistic.py`：对 local/hierarchical checkpoint 做 MC 评估，
+  输出 deterministic metrics、threshold metrics、mixture/mean-component NLL、
+  ensemble/Gaussian-mean CRPS、coverage 和 variogram score；默认 batch size 1
+  以控制显存，并记录 MC 样本数。
+- 当前 56 个 pytest 通过。
+- 小规模 smoke：
+  - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、
+    ensemble CRPS=0.2655、variogram=295.7（n_pairs=672）；
+  - hierarchical debug checkpoint，2 windows ×2 samples：mixture NLL=-0.8618、
+    ensemble CRPS=0.2226、variogram=240.1；coverage 在只有 2 个样本时不可作为
+    可靠结果，仅用于验证 pipeline。
+
+## 仍待完成
+
+- 在 Stage A/Local/Hierarchical 正式 checkpoint 上用固定 val/test 做完整
+  MC=20 评估；当前全量 MC 评估可能较慢，需要确认吞吐/子集规模。
+- 消融：Model A/B/C、VIL-only、不同 K、去掉 reconstruction/loading、模态缺失等。
+- Uncertainty diagnostics：local variance maps、global factor variance、loading
+  maps、global covariance contribution、误差—不确定性关系和可视化。
+- Reliability curve、Energy Score（可选）和最终论文级表格/图。

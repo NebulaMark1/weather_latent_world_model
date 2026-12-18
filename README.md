@@ -38,8 +38,11 @@ The staged compute/experiment plan is in
   trainer and evaluator support are implemented.  Synthetic and real
   partial-VIL debug smokes passed; formal training is pending the complete
   data.  See [docs/M4_PLAN.md](docs/M4_PLAN.md).
-- Milestone 5 (full probabilistic evaluation and ablation experiments) is not
-  implemented yet.
+- **Milestone 5 (probabilistic evaluation and ablations)**: Gaussian mixture NLL,
+  ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte
+  Carlo evaluator are implemented.  Formal M3/M4/M5 training, full val/test
+  evaluation and ablation experiments remain pending.  See
+  [docs/M5_PLAN.md](docs/M5_PLAN.md).
 
 ## Environment
 
@@ -256,6 +259,26 @@ The evaluator reports masked NLL plus global/local/total KL for hierarchical
 checkpoints.  On RTX 5090, the full 384x384 model runs at batch 4 (AMP) in
 about 0.396 s/step with peak allocated memory near 24.95 GB.  Formal M4
 training and loading-map/covariance diagnostics remain pending.
+
+## Probabilistic evaluation (Milestone 5)
+
+`scripts/evaluate_probabilistic.py` runs independent full stochastic rollouts
+for local/hierarchical checkpoints and reports deterministic metrics on the
+predictive mixture mean, mixture Gaussian NLL, ensemble/ Gaussian-mean CRPS,
+empirical coverage and variogram score:
+
+```bash
+run -g 1 -t 2h --name wlwm-prob-eval ~/venv/bin/python \
+  scripts/evaluate_probabilistic.py --checkpoint outputs/stage_b/best.pt \
+  --split val --mc-samples 20 --batch-size 1 --amp
+```
+
+The default MC count is the checkpoint config's `evaluation.mc_samples`
+(20).  Batch size defaults to 1 for memory; use `--max-windows` for a quick
+subset.  Metric definitions and pending reliability/energy/diagnostic work are
+in [docs/M5_PLAN.md](docs/M5_PLAN.md).  Ablation training runs (Model A/B/C,
+VIL-only, K variants, no-loading/reconstruction variants) remain to be run on
+the complete data.
 
 ## Tests
 

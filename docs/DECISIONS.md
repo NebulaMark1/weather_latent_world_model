@@ -87,3 +87,19 @@
   peak 24.95 GB；合成与真实 partial-VIL debug smoke 通过。
 - 待完成：loading map/global covariance contribution 的完整诊断输出，以及正式
   M3/M4 训练和 beta/K 网格。
+
+## 7. Milestone 5（概率评估）
+
+- MC 评估使用 `mc_samples` 个完整随机 rollout；默认取 `evaluation.mc_samples=20`。
+  每个 rollout 重新采样 observation posterior 和 future prior。
+- 确定性 MSE/MAE/CSI/POD/SUCR/BIAS 在 predictive mixture 的均值上计算；阈值仍还原
+  到 encoded VIL scale。
+- NLL 主指标为 equal-weight Gaussian mixture 的精确 NLL（与项目 Gaussian NLL 一样
+  省略 `0.5 log(2π)` 常数）；同时保存 mean-component Gaussian NLL 作为诊断量。
+- CRPS 同时保存基于 sampled VIL fields 的 empirical ensemble CRPS 和 per-component
+  解析 Gaussian CRPS 的平均；前者是 mixture 的 MC 估计，后者是诊断量。
+- Coverage 使用 empirical central intervals（默认 0.5/0.9）；reliability curve 未完。
+- Variogram Score 使用 Scheuerer & Hamill 的标准形式：`p=0.5`，比较
+  `|y_i-y_j|^p` 与 `E|X_i-X_j|^p`，不取 p 次根；空间对同时覆盖相邻/中等/远距离
+  并包含两个方向（384×384 当前 672 对）；missing pixel 使相关对失效。
+- Energy Score、完整 uncertainty diagnostics 和消融实验仍待完成。

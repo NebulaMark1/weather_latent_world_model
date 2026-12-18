@@ -1,0 +1,419 @@
+#!/usr/bin/env python
+"""Monte Carlo probabilistic evaluation for local/hierarchical Gaussian models."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+import torch
+from torch.utils.data import DataLoader
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
+from sevir_hwlm.losses.masked import per_frame_masked_mean  # noqa: E402
+from sevir_hwlm.metrics.deterministic import (  # noqa: E402
+    finalize_regression_metrics,
+    masked_regression_sums,
+)
+from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
+    ensemble_coverage_membership,
+    ensemble_crps,
+    gaussian_crps,
+    variogram_score,
+)
+from sevir_hwlm.metrics.thresholds import (  # noqa: E402
+    finalize_threshold_metrics,
+    threshold_counts,
+)
+from sevir_hwlm.models.gaussian import clamp_logvar  # noqa: E402
+from sevir_hwlm.models.world_model import build_world_model  # noqa: E402
+from sevir_hwlm.trainers.checkpoint import load_torch_state  # noqa: E402
+
+
+def _accumulate_frame_metric(
+    sums: list[float],
+    counts: list[float],
+    values: torch.Tensor,
+    mask: torch.Tensor,
+) -> None:
+    per_frame, valid = per_frame_masked_mean(values, mask)
+    for k in range(per_frame.shape[1]):
+        active = valid[:, k] > 0
+        sums[k] += float(per_frame[active, k].sum().item())
+        counts[k] += float(active.sum().item())
+
+
+def _finalize_frame_metric(
+    sums: list[float], counts: list[float]
+) -> dict:
+    return {
+        "per_lead": [
+            None if counts[k] <= 0 else sums[k] / counts[k]
+            for k in range(len(sums))
+        ],
+        "overall": sum(sums) / sum(counts) if sum(counts) > 0 else None,
+        "valid_frames": [int(c) for c in counts],
+    }
+
+
+def _accumulate_lead_scores(
+    sums: list[float], counts: list[float], scores: torch.Tensor
+) -> None:
+    if scores.ndim == 3:
+        scores = scores.mean(dim=2)
+    for k in range(scores.shape[1]):
+        sums[k] += float(scores[:, k].sum().item())
+        counts[k] += float(scores.shape[0])
+
+
+def _spatial_variogram_pairs(height: int, width: int) -> torch.Tensor:
+    """Adjacent/medium/far spatial pairs, both pair orientations."""
+    pairs: set[tuple[int, int]] = set()
+    y_step = max(1, height // 8)
+    x_step = max(1, width // 8)
+    y_start = max(0, height // 16)
+    x_start = max(0, width // 16)
+    near = 1
+    medium = max(2, min(height, width) // 16)
+    far = max(4, min(height, width) // 4)
+    offsets = [
+        (0, near),
+        (near, 0),
+        (0, medium),
+        (medium, 0),
+        (0, far),
+        (far, 0),
+    ]
+    for y in range(y_start, height, y_step):
+        for x in range(x_start, width, x_step):
+            a = y * width + x
+            for dy, dx in offsets:
+                y2, x2 = y + dy, x + dx
+                if y2 < height and x2 < width:
+                    b = y2 * width + x2
+                    if b != a:
+                        pairs.add((a, b))
+                        pairs.add((b, a))
+    if not pairs:
+        n = height * width
+        for a in range(n):
+            for b in range(a + 1, n):
+                pairs.add((a, b))
+                pairs.add((b, a))
+    return torch.tensor(sorted(pairs), dtype=torch.long)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--split", default="val", choices=["train", "val", "test"])
+    parser.add_argument("--max-windows", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--num-workers", type=int, default=None)
+    parser.add_argument("--mc-samples", type=int, default=None)
+    parser.add_argument("--coverage-levels", nargs="+", type=float, default=[0.5, 0.9])
+    parser.add_argument("--variogram-p", type=float, default=0.5)
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--amp", action="store_true")
+    parser.add_argument("--out", default=None)
+    args = parser.parse_args()
+
+    checkpoint_path = Path(args.checkpoint)
+    checkpoint = load_torch_state(checkpoint_path)
+    cfg = checkpoint["config"]
+    model_cfg = cfg["model"]
+    local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
+    use_global = bool(model_cfg.get("use_global_gaussian", False))
+    if not local_gaussian:
+        raise SystemExit(
+            "probabilistic evaluation requires a local or hierarchical Gaussian model"
+        )
+    mc_samples = int(
+        args.mc_samples
+        if args.mc_samples is not None
+        else cfg.get("evaluation", {}).get("mc_samples", 20)
+    )
+    if mc_samples <= 0:
+        raise SystemExit("--mc-samples must be positive")
+
+    device = torch.device(
+        args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    )
+    use_amp = bool(args.amp) and device.type == "cuda"
+    training = cfg["training"]
+    batch_size = int(args.batch_size or 1)
+    num_workers = int(
+        args.num_workers
+        if args.num_workers is not None
+        else training.get("num_workers", 4)
+    )
+    seed = int(cfg.get("seed", 0))
+    torch.manual_seed(seed)
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(seed)
+
+    dataset = create_dataset(
+        cfg, args.split, max_windows=args.max_windows, seed=seed
+    )
+    if len(dataset) == 0:
+        raise SystemExit(f"split {args.split!r} is empty")
+    loader_kwargs = {}
+    if num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+        loader_kwargs["prefetch_factor"] = 2
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=device.type == "cuda",
+        collate_fn=collate_batch,
+        **loader_kwargs,
+    )
+    model = build_world_model(cfg).to(device)
+    model.load_state_dict(checkpoint["model"])
+    model.eval()
+    input_modalities = tuple(
+        cfg["data"].get("input_modalities", ("vil", "ir069", "ir107"))
+    )
+
+    n_leads = int(model_cfg.get("forecast_frames", 12))
+    thresholds = [
+        float(t)
+        for t in cfg.get("evaluation", {}).get(
+            "thresholds", [16, 74, 133, 160, 181, 219]
+        )
+    ]
+    coverage_levels = [float(level) for level in args.coverage_levels]
+    if any(not 0.0 < level < 1.0 for level in coverage_levels):
+        raise SystemExit("coverage levels must be in (0, 1)")
+    # The decoder upsamples the latent grid by 8 in each dimension.
+    vil_height = int(model_cfg.get("latent_height", 48)) * 8
+    vil_width = int(model_cfg.get("latent_width", 48)) * 8
+    pairs = _spatial_variogram_pairs(vil_height, vil_width)
+
+    squared = [0.0] * n_leads
+    absolute = [0.0] * n_leads
+    counts = [0.0] * n_leads
+    th_hits = [[0.0] * n_leads for _ in thresholds]
+    th_misses = [[0.0] * n_leads for _ in thresholds]
+    th_false_alarms = [[0.0] * n_leads for _ in thresholds]
+    metric_names = (
+        "mixture_nll",
+        "mean_component_nll",
+        "crps_ensemble",
+        "crps_gaussian_mean",
+    )
+    metric_sums = {name: [0.0] * n_leads for name in metric_names}
+    metric_counts = {name: [0.0] * n_leads for name in metric_names}
+    coverage_sums = {
+        level: [0.0] * n_leads for level in coverage_levels
+    }
+    coverage_counts = {
+        level: [0.0] * n_leads for level in coverage_levels
+    }
+    variogram_sums = [0.0] * n_leads
+    variogram_counts = [0.0] * n_leads
+    n_windows = 0
+    t0 = time.time()
+    with torch.no_grad():
+        for batch in loader:
+            batch = {
+                key: value.to(device, non_blocking=True)
+                if torch.is_tensor(value)
+                else value
+                for key, value in batch.items()
+            }
+            target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
+            target_mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4).bool()
+            b, t, c, h, w = target.shape
+            if t != n_leads:
+                raise RuntimeError("target lead count differs from model forecast_frames")
+            mean_sum = torch.zeros_like(target)
+            component_nll_sum = torch.zeros_like(target)
+            component_crps_sum = torch.zeros_like(target)
+            logsumexp = None
+            sample_fields = torch.empty(
+                (mc_samples, b, t, c, h, w),
+                device=device,
+                dtype=torch.float32,
+            )
+            for sample in range(mc_samples):
+                with torch.amp.autocast(
+                    device_type="cuda", dtype=torch.float16, enabled=use_amp
+                ):
+                    out = model(
+                        **{m: batch[f"{m}_input"] for m in input_modalities},
+                        reconstruct=False,
+                    )
+                pred_mean = out["pred_mean"].float()
+                pred_logvar = clamp_logvar(out["pred_logvar"].float())
+                mean_sum += pred_mean
+                component_nll = 0.5 * (
+                    pred_logvar
+                    + (target - pred_mean).pow(2) * torch.exp(-pred_logvar)
+                )
+                component_nll_sum += component_nll
+                log_prob = -component_nll
+                logsumexp = (
+                    log_prob
+                    if logsumexp is None
+                    else torch.logaddexp(logsumexp, log_prob)
+                )
+                component_crps_sum += gaussian_crps(
+                    target, pred_mean, pred_logvar
+                )
+                sample_fields[sample] = pred_mean + torch.exp(
+                    0.5 * pred_logvar
+                ) * torch.randn_like(pred_mean)
+            pred_mean_mix = mean_sum / float(mc_samples)
+            mixture_nll = -logsumexp + math.log(float(mc_samples))
+            mean_component_nll = component_nll_sum / float(mc_samples)
+            crps_ensemble = ensemble_crps(target, sample_fields)
+            crps_gaussian_mean = component_crps_sum / float(mc_samples)
+
+            stats = masked_regression_sums(
+                pred_mean_mix, target, target_mask, scale=254.0
+            )
+            for k in range(n_leads):
+                squared[k] += float(stats["squared_error"][k].item())
+                absolute[k] += float(stats["absolute_error"][k].item())
+                counts[k] += float(stats["count"][k].item())
+            th_stats = threshold_counts(
+                pred_mean_mix, target, target_mask, thresholds=thresholds, scale=254.0
+            )
+            for ti, entry in enumerate(th_stats):
+                for k in range(n_leads):
+                    th_hits[ti][k] += float(entry["hits"][k].item())
+                    th_misses[ti][k] += float(entry["misses"][k].item())
+                    th_false_alarms[ti][k] += float(entry["false_alarms"][k].item())
+
+            _accumulate_frame_metric(
+                metric_sums["mixture_nll"],
+                metric_counts["mixture_nll"],
+                mixture_nll,
+                target_mask,
+            )
+            _accumulate_frame_metric(
+                metric_sums["mean_component_nll"],
+                metric_counts["mean_component_nll"],
+                mean_component_nll,
+                target_mask,
+            )
+            _accumulate_frame_metric(
+                metric_sums["crps_ensemble"],
+                metric_counts["crps_ensemble"],
+                crps_ensemble,
+                target_mask,
+            )
+            _accumulate_frame_metric(
+                metric_sums["crps_gaussian_mean"],
+                metric_counts["crps_gaussian_mean"],
+                crps_gaussian_mean,
+                target_mask,
+            )
+            for level in coverage_levels:
+                membership = ensemble_coverage_membership(
+                    target, sample_fields, level
+                )
+                _accumulate_frame_metric(
+                    coverage_sums[level],
+                    coverage_counts[level],
+                    membership,
+                    target_mask,
+                )
+            vscores = variogram_score(
+                target,
+                sample_fields,
+                pairs,
+                p=args.variogram_p,
+                mask=target_mask,
+            )
+            _accumulate_lead_scores(variogram_sums, variogram_counts, vscores)
+            n_windows += int(pred_mean_mix.shape[0])
+            print(
+                f"batch windows={n_windows} elapsed={time.time() - t0:.1f}s",
+                flush=True,
+            )
+
+    deterministic = finalize_regression_metrics(squared, absolute, counts)
+    threshold_metrics = finalize_threshold_metrics(
+        th_hits, th_misses, th_false_alarms, thresholds
+    )
+    record = {
+        "checkpoint": str(checkpoint_path),
+        "split": args.split,
+        "n_windows": n_windows,
+        "mc_samples": mc_samples,
+        "batch_size": batch_size,
+        "amp": use_amp,
+        "model_type": (
+            "hierarchical_gaussian" if use_global else "local_gaussian"
+        ),
+        "deterministic_metrics": deterministic,
+        "threshold_metrics": threshold_metrics,
+        "probabilistic_metrics": {
+            "nll": {
+                "mixture": _finalize_frame_metric(
+                    metric_sums["mixture_nll"], metric_counts["mixture_nll"]
+                ),
+                "mean_component": _finalize_frame_metric(
+                    metric_sums["mean_component_nll"],
+                    metric_counts["mean_component_nll"],
+                ),
+            },
+            "crps": {
+                "ensemble": _finalize_frame_metric(
+                    metric_sums["crps_ensemble"],
+                    metric_counts["crps_ensemble"],
+                ),
+                "gaussian_mean": _finalize_frame_metric(
+                    metric_sums["crps_gaussian_mean"],
+                    metric_counts["crps_gaussian_mean"],
+                ),
+            },
+            "coverage": {
+                f"{level:g}": _finalize_frame_metric(
+                    coverage_sums[level], coverage_counts[level]
+                )
+                for level in coverage_levels
+            },
+            "variogram": {
+                "p": args.variogram_p,
+                "n_pairs": int(pairs.shape[0]),
+                "score": {
+                    "per_lead": [
+                        None if variogram_counts[k] <= 0
+                        else variogram_sums[k] / variogram_counts[k]
+                        for k in range(n_leads)
+                    ],
+                    "overall": (
+                        sum(variogram_sums) / sum(variogram_counts)
+                        if sum(variogram_counts) > 0
+                        else None
+                    ),
+                    "n_windows": [int(c) for c in variogram_counts],
+                },
+            },
+        },
+        "elapsed_sec": time.time() - t0,
+    }
+    out_path = Path(
+        args.out or checkpoint_path.parent / f"eval_prob_{args.split}.json"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=2)
+    print(json.dumps(record, indent=2))
+    print(f"wrote {out_path}")
+
+
+if __name__ == "__main__":
+    main()
