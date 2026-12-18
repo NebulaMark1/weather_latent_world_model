@@ -116,3 +116,21 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
   保留已实现；待跑正式结果。
 - P1–P5 尚未开始；A2、mask-aware 双通道 encoder、cross-region update 协议等
   仍待实现。
+
+## P0 实现定义（2026-12-18）
+
+- 区域 R 采用非重叠的 r×r tile；r=[1,4,8,16,32,64]，384 可被整除。
+- 类别：
+  - `full`：所有 valid target 像素；
+  - `valid_echo`：valid 且归一化 VIL > 0；
+  - `strong_echo`：valid 且 raw VIL >= `--strong-threshold`（默认 133）。
+  - 默认 `N_R` 为 tile 内属于该类别的有效像素数。
+- 区域点预测指标使用 mixture mean；CRPS/coverage/interval width 使用
+  decoder field samples 的区域均值；coverage 默认 0.5/0.9；逐 lead 和 overall
+  均输出。
+- Variogram normalized 使用 dense grid（默认每轴 16 个位置）分别计算
+  near/medium/far band；每帧按有效像素对权重归一化；无有效对的帧不计入平均；
+  原有未归一化结果保留在 `variogram` legacy 字段。
+- Evaluator 输出包含 `sampling` 标志、`regional` 结果和
+  `variogram_normalized`；`scripts/summarize_regional.py` 将多个 JSON 汇总为
+  CSV 并绘制随 r 变化的方差/指标曲线。

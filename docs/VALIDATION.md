@@ -602,3 +602,20 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   `docs/RESULTS.md` 第 6 节。128-window 上 Stage C 的 NLL/CRPS/Energy/MSE
   优于 Stage B；C-no-loading 为混合结果，latent variance 远小于 decoder variance。
 - 当前 72 个 pytest 通过。
+
+## 2026-12-18：P0 多尺度诊断、干预与区域 Variogram 基础设施
+
+- 模型 forward 增加独立 `sample_global` / `sample_local` 和 phase-specific
+  `global_mean_history` / `global_mean_future`；sample=True 时无论是否使用采样都
+  消耗相同随机数，保证不同干预模式的 RNG 对齐；`sample=False` 仍保持完全
+  deterministic。
+- Evaluator 增加 `--no-sample-global`、`--no-sample-local`、
+  `--global-mean-history`、`--global-mean-future`，并记录 `sampling` 标志。
+- 新增区域分解 helpers 和 evaluator `--regional-metrics`：
+  - r×r 非重叠区域；full / valid_echo / strong_echo；
+  - latent/decoder/total/latent_fraction、区域均值 MSE/MAE/CRPS/coverage/
+    interval width、逐 lead 和 overall；
+  - 输出 JSON；`scripts/summarize_regional.py` 生成 CSV 与曲线。
+- Variogram 新增 dense near/medium/far bands、有效像素对归一化、无有效对帧排除；
+  legacy 未归一化 `variogram` 字段保留。
+- 当前 72 个 pytest 通过；P0.1 32-window MC=20 诊断任务已提交，等待 GPU 资源。

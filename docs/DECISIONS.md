@@ -103,7 +103,7 @@
 - Coverage 使用 empirical central intervals（默认 0.5/0.9）；reliability curve 未完。
 - Variogram Score 使用 Scheuerer & Hamill 的标准形式：`p=0.5`，比较
   `|y_i-y_j|^p` 与 `E|X_i-X_j|^p`，不取 p 次根；空间对同时覆盖相邻/中等/远距离
-  并包含两个方向（384×384 当前 722 对）；missing pixel 使相关对失效。
+  并包含两个方向（384×384 当前 672 对）；missing pixel 使相关对失效。
 - Energy Score 默认使用 p=1、valid VIL 场的
   `E||X-y|| - 0.5 E||X-X'||`（Euclidean L2 norm），保留 mask，并可通过
   `max_pixels` 降采样；p=2 仅保留用于对照，其样本估计退化为集合均值的平方误差。
