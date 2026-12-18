@@ -77,6 +77,10 @@
 - 官方 staged no-reconstruction deterministic 消融：MSE=513.20、MAE=9.866、
   CSI16=0.7458，略差于 Stage A（507.09/9.808/0.7472）；辅助历史
   reconstruction 有小幅帮助。
+- 官方 staged no-loading hierarchical 消融（从 Stage B best 初始化）：
+  NLL=-2.0905、MSE=553.76、CSI16=0.7130；与 Stage C（-2.1037/535.56/0.7069）
+  相比 NLL/MSE 略差但 CSI16/SUCR/BIAS 略好，结果混合；两者 global KL 都约
+  0.005，global 分支均未充分训练。
 
 ## 仍待完成
 

@@ -547,3 +547,15 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   一致帮助。
 - 已提交 no-loading hierarchical staged ablation（debug job 1302，从 Stage B
   best 初始化，用于与 Stage C 比较）。
+
+## 2026-12-18：no-loading hierarchical 消融完成
+
+- debug job 1302 从 Stage B best 初始化，epoch 7 early stop（best epoch 1）；
+- 在全部 1293 val windows 上：
+  - NLL=-2.0905、MSE=553.76、MAE=11.608、threshold-16 CSI=0.7130、
+    POD=0.8793、SUCR=0.7903、BIAS=1.1127；
+  - global KL per dim=0.0056，local KL per dim=0.7194；
+- 对比 Stage C（loading）：NLL=-2.1037、MSE=535.56、CSI16=0.7069、POD=0.8943、
+  SUCR=0.7714、BIAS=1.1594；no-loading 的 NLL/MSE 略差，但 CSI16/SUCR/BIAS
+  略好，结果混合。两个 checkpoint 都在 epoch 1 被选中，global KL 均约 0.005；
+  需要完整数据和稳定训练协议才能判断 global loading 的作用。

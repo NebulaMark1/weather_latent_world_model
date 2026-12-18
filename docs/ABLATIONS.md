@@ -67,6 +67,21 @@ staged 数据规模上 IR 模态没有得到可辨识的增益；它也与此前
 无 reconstruction 在各项指标上都略差；辅助历史 reconstruction 在该 staged 数据上
 有小幅但一致的帮助。仍需完整数据复验。
 
+## 正式 staged no-loading hierarchical 消融（2026-12-18）
+
+Stage C 与 no-loading 版本都从 Stage B best 初始化，使用同一 staged manifest、
+seed 和 20-epoch 协议；唯一差异是关闭 global loading：
+
+| 模型 | NLL | MSE | MAE | CSI16 | POD | SUCR | BIAS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stage C（loading） | -2.1037 | 535.56 | 11.578 | 0.7069 | 0.8943 | 0.7714 | 1.1594 |
+| No loading | -2.0905 | 553.76 | 11.608 | 0.7130 | 0.8793 | 0.7903 | 1.1127 |
+
+两者都在 epoch 1 被选为 best、epoch 7 early stop；no-loading 的 NLL/MSE 略差，
+但 threshold CSI/SUCR/BIAS 略好，结果混合。两个 checkpoint 的 global KL 都
+很小（约 0.005），global 分支均未充分训练，因此不能据此判断 global loading
+是否有益；需要完整数据与稳定训练协议复验。
+
 ## 缺失模态结果（内部 2018 val，非正式）
 
 在内部 2018 Stage A 最终 checkpoint（best epoch 20）上，对 321 个内部 val

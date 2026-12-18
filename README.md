@@ -65,7 +65,8 @@ The staged compute/experiment plan is in
   the multimodal Stage A on val (MSE 505.03 vs 507.09; CSI16 0.7470 vs 0.7472).
   A staged no-reconstruction ablation is slightly worse than Stage A on every
   val metric (MSE 513.20 vs 507.09; CSI16 0.7458 vs 0.7472).  The no-loading
-  hierarchical ablation is running.
+  hierarchical ablation is mixed (NLL/MSE slightly worse, threshold CSI/SUCR/BIAS
+  slightly better; both runs early-stopped with global KL near 0.005).
   A first uncertainty-diagnostics script and error-uncertainty analysis are also
   implemented.  See
   [docs/M5_PLAN.md](docs/M5_PLAN.md).
