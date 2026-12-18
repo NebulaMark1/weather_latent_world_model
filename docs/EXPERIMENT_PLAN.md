@@ -1,0 +1,41 @@
+# 实验落地计划（草案）
+
+本文件记录当前算力约束下的阶段性实验计划。它不是模型定义；模型与训练超参仍以
+`Weather_Latent_World_Model.md` 为准，必要时再根据 pilot 结果调整。
+
+## 当前约束
+
+- 252 的 GPU 任务必须走 `run`；debug 每日额度 8 GPU·h，`run --bg` 不限额度但会被抢占，提交前必须完成一次 SIGUSR1→重启的恢复验收。
+- 三模态原始数据约 215 GB，正在按 train → val → test 分阶段下载。
+- 默认 Stage A 模型约 9.24M 参数。单卡 RTX 5090、384×384、AMP、包含历史重建的实测：
+  batch 4 峰值约 25.7 GB，cuDNN 预热后约 2.6 s/optimizer step。
+- 完整 train split 有 19,038 个窗口：batch 4 下约 4,760 step/epoch，按 2.6 s/step
+  约 3.4 h/epoch。完整 80 epoch 在单卡上是约 11 天量级，不能作为第一轮实际执行方案。
+
+## 分阶段建议
+
+1. **数据验收（Milestone 1 收尾）**
+   - 已用真实 IR069 文件验证 HDF5 布局、catalog `file_index`/`id` 顺序和
+     int16 缺失值；VIL 文件到达后验证 uint8/255 缺失。
+   - 计算 dev 子集/训练集的 IR mean/std，做真实数据可视化和 mask 检查。
+2. **真实小批次 overfit（Test F）**
+   - 使用 `scripts/overfit_small_batch.py`，16 个窗口、batch 4、约 100 step，
+     只看训练 loss 是否明显下降。成功后再进入正式训练。
+3. **Stage A pilot**
+   - 先用代表性子集 + 正确的时间 val split 做 20–30 epoch 的 pilot，确认：
+     数据读取吞吐、训练稳定性、val 指标随 epoch 的变化、是否需要调整学习率/epoch。
+   - 候选规模（待 val 数据可用后决定）：
+     - 500 事件（约 1,500 窗口）：约 375 step/epoch、约 16 min/epoch（单卡）；
+     - 1,254 事件（2018 年 1–6 月两个下载块，约 3,762 窗口）：约 941 step/epoch、约 41 min/epoch。
+   - pilot 通过后再决定完整训练：可以降低 epoch、保持 `run --bg` 单卡可恢复训练，
+     或后续补 DDP 多卡支持来压缩 wall-clock。
+4. **Stage B / Stage C**
+   - 只有在 Stage A 数据/训练/评估闭环稳定后，才扩展 Local Gaussian 与
+     Hierarchical Gaussian；两者从 Stage A 的 encoder/fusion/ConvGRU/decoder 初始化。
+
+## 尚待确认
+
+- val split 使用哪一段真实数据；当前下载队列中的 val 文件在 train 之后，必要时可提前一个 2019 小块。
+- 是否值得实现 DDP 多卡；这属于基础设施，不是论文模型创新，但如果完整 pilot 需要数天，会直接影响迭代速度。
+- reconstruction 分支在 Stage A 是否保留；规划中 Stage A 只写 MSE+MAE，而 9.3 节建议 reconstruction 权重 0.1 且可关闭。pilot 前需要固定一个默认并记录。
+

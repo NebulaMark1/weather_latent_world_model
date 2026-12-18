@@ -13,6 +13,8 @@ local-only models.  The design follows
 the authoritative specification.  Implementation choices and measured compute
 are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 Real-data checks are recorded in [docs/VALIDATION.md](docs/VALIDATION.md).
+The staged compute/experiment plan is in
+[docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 
 ## Status
 
