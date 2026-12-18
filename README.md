@@ -80,6 +80,8 @@ The staged compute/experiment plan is in
 Consolidated current results and caveats: [docs/RESULTS.md](docs/RESULTS.md).
 Next-stage research direction and open questions for upstream review:
 [docs/NEXT_STAGE_PLAN.md](docs/NEXT_STAGE_PLAN.md).
+Adopted P0–P5 implementation plan and current status:
+[docs/P0_P5_PLAN.md](docs/P0_P5_PLAN.md).
 
 ## Environment
 

@@ -28,7 +28,9 @@ from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     ensemble_crps,
     gaussian_crps,
     pearson_from_sums,
+    regional_mixture_metrics,
     variogram_score,
+    variogram_pair_counts,
 )
 from sevir_hwlm.metrics.thresholds import (  # noqa: E402
     finalize_threshold_metrics,
@@ -75,6 +77,89 @@ def _accumulate_lead_scores(
         counts[k] += float(scores.shape[0])
 
 
+def _finalize_regional_metrics(
+    regional_sums: dict[tuple[int, str], dict[str, list[float]]],
+    scales: list[int],
+    categories: tuple[str, ...],
+    n_leads: int,
+    *,
+    coverage_levels: tuple[float, ...] = (0.5, 0.9),
+) -> dict:
+    metric_names = [
+        "mse",
+        "mae",
+        "crps",
+        "latent_variance",
+        "decoder_variance",
+        "total_variance",
+        "latent_fraction",
+        "valid_pixels",
+    ]
+    for level in coverage_levels:
+        metric_names.extend(
+            [f"coverage_{level:g}", f"interval_width_{level:g}"]
+        )
+    results: dict[str, dict] = {}
+    for scale in scales:
+        by_category: dict[str, dict] = {}
+        for category in categories:
+            sums = regional_sums.get((scale, category))
+            if sums is None:
+                sums = {
+                    name: [0.0] * n_leads
+                    for name in metric_names
+                }
+                sums["n_regions"] = [0.0] * n_leads
+            n_regions = sums["n_regions"]
+            per_lead: dict[str, list] = {
+                "n_regions": [int(x) for x in n_regions],
+                "valid_pixels_mean": [],
+            }
+            for name in metric_names:
+                values = []
+                for k in range(n_leads):
+                    count = n_regions[k]
+                    if count <= 0:
+                        values.append(None)
+                    elif name == "valid_pixels":
+                        values.append(sums[name][k] / count)
+                    else:
+                        values.append(sums[name][k] / count)
+                key = "valid_pixels_mean" if name == "valid_pixels" else name
+                per_lead[key] = values
+            total_regions = sum(n_regions)
+            overall: dict[str, float | int | None] = {
+                "n_region_lead_pairs": int(total_regions),
+            }
+            for name in metric_names:
+                key = "valid_pixels_mean" if name == "valid_pixels" else name
+                if total_regions <= 0:
+                    overall[key] = None
+                else:
+                    overall[key] = sum(sums[name]) / total_regions
+            by_category[category] = {
+                "per_lead": per_lead,
+                "overall": overall,
+            }
+        results[str(scale)] = by_category
+    return {
+        "definition": (
+            "Non-overlapping r x r regions; point metrics use the mixture "
+            "mean and probability metrics use pooled decoder-field means. "
+            "Regional variance decomposition uses the exact equal-weight "
+            "Gaussian mixture formulas."
+        ),
+        "scales": scales,
+        "categories": {
+            "full": "all valid pixels",
+            "valid_echo": "valid target pixels with positive VIL",
+            "strong_echo": "valid target pixels above strong threshold",
+        },
+        "coverage_levels": list(coverage_levels),
+        "results": results,
+    }
+
+
 def _spatial_variogram_pairs(height: int, width: int) -> torch.Tensor:
     """Adjacent/medium/far spatial pairs, both pair orientations."""
     pairs: set[tuple[int, int]] = set()
@@ -112,6 +197,47 @@ def _spatial_variogram_pairs(height: int, width: int) -> torch.Tensor:
     return torch.tensor(sorted(pairs), dtype=torch.long)
 
 
+def _spatial_variogram_pairs_by_band(
+    height: int,
+    width: int,
+    positions: int = 16,
+) -> dict[str, torch.Tensor]:
+    """Dense near/medium/far spatial pairs with both orientations."""
+    near = 1
+    medium = max(2, min(height, width) // 16)
+    far = max(4, min(height, width) // 4)
+    bands = {"near": near, "medium": medium, "far": far}
+    positions = max(2, int(positions))
+    y_step = max(1, height // positions)
+    x_step = max(1, width // positions)
+    y_start = max(0, height // (2 * positions))
+    x_start = max(0, width // (2 * positions))
+    band_pairs: dict[str, set[tuple[int, int]]] = {
+        name: set() for name in bands
+    }
+    all_pairs: set[tuple[int, int]] = set()
+    for name, distance in bands.items():
+        offsets = [(0, distance), (distance, 0)]
+        pairs = band_pairs[name]
+        for y in range(y_start, height, y_step):
+            for x in range(x_start, width, x_step):
+                a = y * width + x
+                for dy, dx in offsets:
+                    y2, x2 = y + dy, x + dx
+                    if y2 < height and x2 < width:
+                        b = y2 * width + x2
+                        if b != a:
+                            pairs.add((a, b))
+                            pairs.add((b, a))
+        all_pairs |= pairs
+    result = {
+        name: torch.tensor(sorted(pairs), dtype=torch.long)
+        for name, pairs in band_pairs.items()
+    }
+    result["all"] = torch.tensor(sorted(all_pairs), dtype=torch.long)
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True)
@@ -141,6 +267,51 @@ def main() -> None:
         default=None,
         help="optionally subsample valid pixels for the Energy Score",
     )
+    parser.add_argument(
+        "--sample-global",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="sample global factors; --no-sample-global pins them to their mean",
+    )
+    parser.add_argument(
+        "--sample-local",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="sample local latents; --no-sample-local pins them to their mean",
+    )
+    parser.add_argument(
+        "--global-mean-history",
+        action="store_true",
+        help="pin the historical posterior global factor to its mean",
+    )
+    parser.add_argument(
+        "--global-mean-future",
+        action="store_true",
+        help="pin the future prior global factor to its mean",
+    )
+    parser.add_argument(
+        "--variogram-grid",
+        type=int,
+        default=16,
+        help="number of spatial grid positions per axis for dense variograms",
+    )
+    parser.add_argument(
+        "--regional-metrics",
+        action="store_true",
+        help="also compute multi-scale regional-mean diagnostics",
+    )
+    parser.add_argument(
+        "--regional-scales",
+        nargs="+",
+        type=int,
+        default=[1, 4, 8, 16, 32, 64],
+    )
+    parser.add_argument(
+        "--strong-threshold",
+        type=float,
+        default=133.0,
+        help="raw VIL threshold defining the strong-echo region",
+    )
     parser.add_argument("--device", default=None)
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--out", default=None)
@@ -163,6 +334,17 @@ def main() -> None:
         raise SystemExit(
             "probabilistic evaluation requires a local or hierarchical Gaussian model"
         )
+    if use_global:
+        model_sampling_kwargs = {
+            "sample_global": bool(args.sample_global),
+            "sample_local": bool(args.sample_local),
+            "global_mean_history": bool(args.global_mean_history),
+            "global_mean_future": bool(args.global_mean_future),
+        }
+    else:
+        model_sampling_kwargs = {
+            "sample_local": bool(args.sample_local),
+        }
     mc_samples = int(
         args.mc_samples
         if args.mc_samples is not None
@@ -236,6 +418,28 @@ def main() -> None:
     vil_height = int(model_cfg.get("latent_height", 48)) * 8
     vil_width = int(model_cfg.get("latent_width", 48)) * 8
     pairs = _spatial_variogram_pairs(vil_height, vil_width)
+    variogram_band_pairs = _spatial_variogram_pairs_by_band(
+        vil_height, vil_width, positions=args.variogram_grid
+    )
+    variogram_band_distances = {
+        "near": 1,
+        "medium": max(2, min(vil_height, vil_width) // 16),
+        "far": max(4, min(vil_height, vil_width) // 4),
+    }
+    regional_enabled = bool(args.regional_metrics)
+    regional_scales = list(dict.fromkeys(int(r) for r in args.regional_scales))
+    regional_categories = ("full", "valid_echo", "strong_echo")
+    if regional_enabled:
+        if any(scale <= 0 for scale in regional_scales):
+            raise SystemExit("--regional-scales must be positive")
+        for scale in regional_scales:
+            if vil_height % scale != 0 or vil_width % scale != 0:
+                raise SystemExit(
+                    "regional scales must divide the target spatial size"
+                )
+    regional_sums: dict[
+        tuple[int, str], dict[str, list[float]]
+    ] = {}
 
     squared = [0.0] * n_leads
     absolute = [0.0] * n_leads
@@ -264,6 +468,12 @@ def main() -> None:
     }
     variogram_sums = [0.0] * n_leads
     variogram_counts = [0.0] * n_leads
+    variogram_norm_sums = {
+        name: [0.0] * n_leads for name in variogram_band_pairs
+    }
+    variogram_norm_counts = {
+        name: [0.0] * n_leads for name in variogram_band_pairs
+    }
     energy_sums = [0.0] * n_leads
     energy_counts = [0.0] * n_leads
     uncertainty_edges = [0.0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0]
@@ -320,6 +530,13 @@ def main() -> None:
                 device=device,
                 dtype=torch.float32,
             )
+            if regional_enabled:
+                component_means = torch.empty(
+                    (mc_samples, b, t, c, h, w),
+                    device=device,
+                    dtype=torch.float32,
+                )
+                component_logvars = torch.empty_like(component_means)
             for sample in range(mc_samples):
                 with torch.amp.autocast(
                     device_type="cuda", dtype=torch.float16, enabled=use_amp
@@ -328,9 +545,13 @@ def main() -> None:
                         **{m: batch[f"{m}_input"] for m in input_modalities},
                         reconstruct=False,
                         modality_mask=modality_mask,
+                        **model_sampling_kwargs,
                     )
                 pred_mean = out["pred_mean"].float()
                 pred_logvar = clamp_logvar(out["pred_logvar"].float())
+                if regional_enabled:
+                    component_means[sample] = pred_mean
+                    component_logvars[sample] = pred_logvar
                 mean_sum += pred_mean
                 mean_sq_sum += pred_mean.pow(2)
                 decoder_var_sum += torch.exp(pred_logvar)
@@ -420,6 +641,29 @@ def main() -> None:
                 mask=target_mask,
             )
             _accumulate_lead_scores(variogram_sums, variogram_counts, vscores)
+            for band_name, band_pairs in variogram_band_pairs.items():
+                if band_pairs.numel() == 0:
+                    continue
+                band_scores = variogram_score(
+                    target,
+                    sample_fields,
+                    band_pairs,
+                    p=args.variogram_p,
+                    mask=target_mask,
+                    normalize=True,
+                )
+                valid_counts = variogram_pair_counts(target_mask, band_pairs)
+                valid_frames = valid_counts > 0
+                for k in range(n_leads):
+                    active = valid_frames[:, k]
+                    if not bool(active.any().item()):
+                        continue
+                    variogram_norm_sums[band_name][k] += float(
+                        band_scores[:, k][active].sum().item()
+                    )
+                    variogram_norm_counts[band_name][k] += float(
+                        active.sum().item()
+                    )
             escores = energy_score_per_frame(
                 target,
                 sample_fields,
@@ -432,6 +676,36 @@ def main() -> None:
                 valid_energy = finite_energy[:, k]
                 energy_sums[k] += float(escores[valid_energy, k].sum().item())
                 energy_counts[k] += float(valid_energy.sum().item())
+
+            if regional_enabled:
+                category_masks = {
+                    "full": target_mask,
+                    "valid_echo": target_mask & (target > 0.0),
+                    "strong_echo": target_mask
+                    & (target >= args.strong_threshold / 254.0),
+                }
+                for category, category_mask in category_masks.items():
+                    if not bool(category_mask.any().item()):
+                        continue
+                    for scale in regional_scales:
+                        stats = regional_mixture_metrics(
+                            target,
+                            component_means,
+                            component_logvars,
+                            sample_fields,
+                            category_mask,
+                            scale,
+                            coverage_levels=(0.5, 0.9),
+                        )
+                        key = (scale, category)
+                        if key not in regional_sums:
+                            regional_sums[key] = {
+                                name: [0.0] * n_leads
+                                for name in stats
+                            }
+                        for name, values in stats.items():
+                            for k, value in enumerate(values):
+                                regional_sums[key][name][k] += float(value)
 
             uncertainty_std = sample_fields.std(dim=0, unbiased=False)
             _accumulate_frame_metric(
@@ -513,6 +787,16 @@ def main() -> None:
         "model_type": (
             "hierarchical_gaussian" if use_global else "local_gaussian"
         ),
+        "sampling": {
+            "sample_global": bool(args.sample_global) if use_global else None,
+            "sample_local": bool(args.sample_local),
+            "global_mean_history": (
+                bool(args.global_mean_history) if use_global else None
+            ),
+            "global_mean_future": (
+                bool(args.global_mean_future) if use_global else None
+            ),
+        },
         "dropped_modalities": effective_drop,
         "missing_modality_fill": "zeros_normalized",
         "deterministic_metrics": deterministic,
@@ -583,6 +867,43 @@ def main() -> None:
                     "n_windows": [int(c) for c in variogram_counts],
                 },
             },
+            "variogram_normalized": {
+                "p": args.variogram_p,
+                "normalization": "valid-pixel-pair weighted",
+                "grid_positions": int(args.variogram_grid),
+                "exclude_frames_without_valid_pairs": True,
+                "legacy_metric_retained": "variogram",
+                "bands": {
+                    name: {
+                        "distance": (
+                            variogram_band_distances[name]
+                            if name in variogram_band_distances
+                            else None
+                        ),
+                        "n_pairs": int(band_pairs.shape[0]),
+                        "score": {
+                            "per_lead": [
+                                None
+                                if variogram_norm_counts[name][k] <= 0
+                                else variogram_norm_sums[name][k]
+                                / variogram_norm_counts[name][k]
+                                for k in range(n_leads)
+                            ],
+                            "overall": (
+                                sum(variogram_norm_sums[name])
+                                / sum(variogram_norm_counts[name])
+                                if sum(variogram_norm_counts[name]) > 0
+                                else None
+                            ),
+                            "valid_frames": [
+                                int(c)
+                                for c in variogram_norm_counts[name]
+                            ],
+                        },
+                    }
+                    for name, band_pairs in variogram_band_pairs.items()
+                },
+            },
             "energy_score": {
                 "p": args.energy_score_p,
                 "max_pixels": args.energy_max_pixels,
@@ -646,6 +967,18 @@ def main() -> None:
         },
         "elapsed_sec": time.time() - t0,
     }
+    if regional_enabled:
+        regional_record = _finalize_regional_metrics(
+            regional_sums,
+            regional_scales,
+            regional_categories,
+            n_leads,
+            coverage_levels=(0.5, 0.9),
+        )
+        regional_record["strong_threshold_raw_vil"] = float(
+            args.strong_threshold
+        )
+        record["probabilistic_metrics"]["regional"] = regional_record
     if args.reliability:
         coverage_record = record["probabilistic_metrics"]["coverage"]
         record["probabilistic_metrics"]["reliability"] = {

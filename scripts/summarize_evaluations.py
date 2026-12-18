@@ -12,6 +12,33 @@ from typing import Any
 import pandas as pd
 
 
+def _sampling_label(record: dict[str, Any]) -> str:
+    sampling = record.get("sampling", {})
+    global_flag = sampling.get("sample_global")
+    local_flag = bool(sampling.get("sample_local", True))
+    history = bool(sampling.get("global_mean_history", False))
+    future = bool(sampling.get("global_mean_future", False))
+    if global_flag is None:
+        return "normal" if local_flag else "local_mean_only"
+    global_flag = bool(global_flag)
+    if not global_flag and local_flag:
+        base = "global_mean_only"
+    elif global_flag and not local_flag:
+        base = "local_mean_only"
+    elif not global_flag and not local_flag:
+        base = "all_mean"
+    else:
+        base = "normal"
+    if history or future:
+        phases = []
+        if history:
+            phases.append("history")
+        if future:
+            phases.append("future")
+        base += "_" + "_".join(phases) + "_mean"
+    return base
+
+
 def _overall(frame_metric: Any) -> Any:
     if isinstance(frame_metric, dict):
         return frame_metric.get("overall")
@@ -52,6 +79,7 @@ def _load_one(path: Path) -> dict[str, Any] | None:
         "n_windows": record.get("n_windows"),
         "mc_samples": record.get("mc_samples"),
         "checkpoint": record.get("checkpoint"),
+        "sampling": _sampling_label(record),
     }
     if "deterministic_metrics" in record:
         metrics = record["deterministic_metrics"].get("overall", {})
@@ -60,6 +88,9 @@ def _load_one(path: Path) -> dict[str, Any] | None:
         crps = probabilistic.get("crps", {})
         coverage = probabilistic.get("coverage", {})
         variogram = probabilistic.get("variogram", {}).get("score", {})
+        variogram_norm = probabilistic.get(
+            "variogram_normalized", {}
+        ).get("bands", {})
         decomposition = probabilistic.get(
             "predictive_variance_decomposition", {}
         )
@@ -72,6 +103,18 @@ def _load_one(path: Path) -> dict[str, Any] | None:
                 "crps_ensemble": _overall(crps.get("ensemble")),
                 "crps_gaussian_mean": _overall(crps.get("gaussian_mean")),
                 "variogram": variogram.get("overall"),
+                "variogram_norm_near": variogram_norm.get("near", {})
+                .get("score", {})
+                .get("overall"),
+                "variogram_norm_medium": variogram_norm.get("medium", {})
+                .get("score", {})
+                .get("overall"),
+                "variogram_norm_far": variogram_norm.get("far", {})
+                .get("score", {})
+                .get("overall"),
+                "variogram_norm_all": variogram_norm.get("all", {})
+                .get("score", {})
+                .get("overall"),
                 "energy_score": probabilistic.get("energy_score", {}).get("overall"),
                 "energy_score_p": probabilistic.get("energy_score", {}).get("p"),
                 "predictive_std": _overall(probabilistic.get("predictive_std")),
@@ -170,6 +213,7 @@ def main() -> None:
         "n_windows",
         "mc_samples",
         "checkpoint",
+        "sampling",
         "mse",
         "mae",
         "nll_mixture",
@@ -179,6 +223,10 @@ def main() -> None:
         "crps_ensemble",
         "crps_gaussian_mean",
         "variogram",
+        "variogram_norm_near",
+        "variogram_norm_medium",
+        "variogram_norm_far",
+        "variogram_norm_all",
         "energy_score",
         "energy_score_p",
         "predictive_std",

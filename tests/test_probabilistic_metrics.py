@@ -12,6 +12,11 @@ from sevir_hwlm.metrics.probabilistic import (
     mixture_gaussian_nll,
     mixture_variance_decomposition,
     pearson_from_sums,
+    regional_gaussian_mixture_moments,
+    regional_mean,
+    regional_mixture_metrics,
+    regional_sample_means,
+    variogram_pair_counts,
     variogram_score,
 )
 
@@ -135,6 +140,69 @@ def test_mixture_variance_decomposition() -> None:
     assert torch.allclose(out["total_variance"], torch.tensor([[[2.0, 5.0]]]))
 
 
+def test_regional_variance_decomposition_and_masked_means() -> None:
+    # S=2, one channel, 2x2 field; region_size=2 pools the whole field.
+    means = torch.stack(
+        [
+            torch.zeros(1, 1, 1, 2, 2),
+            torch.full((1, 1, 1, 2, 2), 2.0),
+        ]
+    )
+    logvars = torch.zeros_like(means)
+    mask = torch.ones(1, 1, 1, 2, 2, dtype=torch.bool)
+    mask[..., 0, 0] = False
+    out = regional_gaussian_mixture_moments(means, logvars, mask, 2)
+    assert torch.allclose(out["valid_count"], torch.tensor([[[3.0]]]))
+    # Region mean of component means: 0 and 2 -> mixture mean 1.
+    assert torch.allclose(out["mixture_mean"], torch.tensor([[[1.0]]]))
+    assert torch.allclose(out["latent_variance"], torch.tensor([[[1.0]]]))
+    # Sum of 3 unit decoder variances / N_R^2 = 3/9.
+    assert torch.allclose(out["decoder_variance"], torch.tensor([[[1.0 / 3.0]]]))
+    assert torch.allclose(out["total_variance"], torch.tensor([[[4.0 / 3.0]]]))
+    assert torch.allclose(out["latent_fraction"], torch.tensor([[[0.75]]]))
+
+    target = torch.ones(1, 1, 1, 2, 2)
+    target_mean, counts = regional_mean(target, mask, 2)
+    assert torch.allclose(target_mean, torch.tensor([[[1.0]]]))
+    assert torch.allclose(counts, torch.tensor([[[3.0]]]))
+
+    samples = torch.stack(
+        [torch.zeros(1, 1, 1, 2, 2), torch.full((1, 1, 1, 2, 2), 2.0)]
+    )
+    sample_means = regional_sample_means(samples, mask, 2)
+    assert torch.allclose(
+        sample_means, torch.tensor([0.0, 2.0]).view(2, 1, 1, 1, 1, 1)
+    )
+
+
+def test_regional_mixture_metrics_aggregate_over_tiles() -> None:
+    target = torch.ones(1, 1, 1, 2, 2)
+    mask = torch.ones_like(target, dtype=torch.bool)
+    component_means = torch.zeros(2, 1, 1, 1, 2, 2)
+    component_logvars = torch.zeros_like(component_means)
+    sample_fields = torch.zeros_like(component_means)
+    out = regional_mixture_metrics(
+        target,
+        component_means,
+        component_logvars,
+        sample_fields,
+        mask,
+        region_size=1,
+    )
+    assert out["n_regions"] == [4.0]
+    assert out["mse"] == [4.0]
+    assert out["mae"] == [4.0]
+    assert out["crps"] == [4.0]
+    assert out["coverage_0.5"] == [0.0]
+    assert out["coverage_0.9"] == [0.0]
+    assert out["interval_width_0.5"] == [0.0]
+    assert out["interval_width_0.9"] == [0.0]
+    assert out["latent_variance"] == [0.0]
+    assert out["decoder_variance"] == [4.0]
+    assert out["latent_fraction"] == [0.0]
+    assert out["valid_pixels"] == [4.0]
+
+
 def test_ensemble_coverage_membership() -> None:
     samples = torch.tensor([[0.0], [1.0], [2.0], [3.0]])
     inside = ensemble_coverage_membership(torch.tensor([1.5]), samples, 0.5)
@@ -170,3 +238,14 @@ def test_variogram_score_normalize_and_finite() -> None:
     assert score.shape == (2, 3, 1)
     assert torch.isfinite(score).all()
     assert (score >= 0).all()
+
+
+def test_variogram_pair_counts_excludes_invalid_pairs() -> None:
+    mask = torch.ones(2, 3, 1, 2, 2, dtype=torch.bool)
+    mask[0, 0, 0, 0, 0] = False
+    pairs = torch.tensor([[0, 1], [2, 3], [0, 3]])
+    counts = variogram_pair_counts(mask, pairs)
+    assert counts.shape == (2, 3, 1)
+    # First frame has pairs (0,1) and (0,3) invalid; only (2,3) remains.
+    assert counts[0, 0, 0].item() == 1.0
+    assert (counts[1] == 3.0).all()

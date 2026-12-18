@@ -16,7 +16,13 @@ from .dynamics import (
     LocalGaussianPrior,
 )
 from .encoder import ObservationEncoder
-from .gaussian import LOGVAR_MAX, LOGVAR_MIN, diagonal_gaussian_kl, reparameterize
+from .gaussian import (
+    LOGVAR_MAX,
+    LOGVAR_MIN,
+    clamp_logvar,
+    diagonal_gaussian_kl,
+    reparameterize,
+)
 from .global_factor import (
     GlobalFactorPosterior,
     GlobalFactorPrior,
@@ -24,6 +30,27 @@ from .global_factor import (
     LoadingPrior,
 )
 from .hierarchical import hierarchical_gaussian_kl
+
+
+def _sample_or_mean(
+    mu: torch.Tensor,
+    logvar: torch.Tensor,
+    *,
+    sample: bool,
+    reparameterize: bool,
+) -> torch.Tensor:
+    """Draw noise consistently, then optionally use the mean.
+
+    When ``sample`` is true, a random draw is always consumed even if
+    ``reparameterize`` is false.  This keeps RNG streams aligned across
+    sampling/intervention variants that share a base seed.
+    """
+    if not sample:
+        return mu
+    eps = torch.randn_like(mu)
+    if not reparameterize:
+        return mu
+    return mu + torch.exp(0.5 * clamp_logvar(logvar)) * eps
 
 
 class DeterministicWorldModel(nn.Module):
@@ -203,6 +230,7 @@ class LocalGaussianWorldModel(nn.Module):
         return_aux: bool = False,
         reconstruct: bool | None = None,
         sample: bool = True,
+        sample_local: bool = True,
     ) -> dict[str, Any]:
         del target
         e, modality_weights = self.encoder(
@@ -226,7 +254,12 @@ class LocalGaussianWorldModel(nn.Module):
             q_mu, q_logvar = self.posterior(s, e[:, :, step])
             kl = diagonal_gaussian_kl(q_mu, q_logvar, p_mu, p_logvar)
             kl_per_step.append(kl.sum(dim=(1, 2, 3)))
-            z = reparameterize(q_mu, q_logvar) if sample else q_mu
+            z = _sample_or_mean(
+                q_mu,
+                q_logvar,
+                sample=sample,
+                reparameterize=sample and sample_local,
+            )
             s = self.transition(s, z)
             posterior_z.append(z)
         z_posterior = torch.stack(posterior_z, dim=1)
@@ -236,7 +269,12 @@ class LocalGaussianWorldModel(nn.Module):
         s_future = s
         for _ in range(self.forecast_frames):
             p_mu, p_logvar = self.prior(s_future)
-            z = reparameterize(p_mu, p_logvar) if sample else p_mu
+            z = _sample_or_mean(
+                p_mu,
+                p_logvar,
+                sample=sample,
+                reparameterize=sample and sample_local,
+            )
             s_future = self.transition(s_future, z)
             future_z.append(z)
         z_future = torch.stack(future_z, dim=1)
@@ -343,6 +381,10 @@ class HierarchicalGaussianWorldModel(nn.Module):
         return_aux: bool = False,
         reconstruct: bool | None = None,
         sample: bool = True,
+        sample_global: bool = True,
+        sample_local: bool = True,
+        global_mean_history: bool = False,
+        global_mean_future: bool = False,
     ) -> dict[str, Any]:
         del target
         e, modality_weights = self.encoder(
@@ -399,9 +441,23 @@ class HierarchicalGaussianWorldModel(nn.Module):
             prior_global_mu.append(p_g_mu)
             prior_global_logvar.append(p_g_logvar)
 
-            g = reparameterize(q_g_mu, q_g_logvar) if sample else q_g_mu
+            g = _sample_or_mean(
+                q_g_mu,
+                q_g_logvar,
+                sample=sample,
+                reparameterize=(
+                    sample
+                    and sample_global
+                    and not global_mean_history
+                ),
+            )
             q_mu_cond = q_mu + torch.einsum("bchwk,bk->bchw", q_loading, g)
-            z = reparameterize(q_mu_cond, q_logvar) if sample else q_mu_cond
+            z = _sample_or_mean(
+                q_mu_cond,
+                q_logvar,
+                sample=sample,
+                reparameterize=sample and sample_local,
+            )
             s = self.transition(s, z)
             posterior_z.append(z)
             global_factors.append(g)
@@ -423,15 +479,25 @@ class HierarchicalGaussianWorldModel(nn.Module):
                 p_loading = self.loading_prior(s_future)
             else:
                 p_loading = self._zero_loading(s_future)
-            g = (
-                reparameterize(p_g_mu, p_g_logvar)
-                if sample
-                else p_g_mu
+            g = _sample_or_mean(
+                p_g_mu,
+                p_g_logvar,
+                sample=sample,
+                reparameterize=(
+                    sample
+                    and sample_global
+                    and not global_mean_future
+                ),
             )
             p_mu_cond = p_mu + torch.einsum(
                 "bchwk,bk->bchw", p_loading, g
             )
-            z = reparameterize(p_mu_cond, p_logvar) if sample else p_mu_cond
+            z = _sample_or_mean(
+                p_mu_cond,
+                p_logvar,
+                sample=sample,
+                reparameterize=sample and sample_local,
+            )
             s_future = self.transition(s_future, z)
             future_z.append(z)
             future_global.append(g)

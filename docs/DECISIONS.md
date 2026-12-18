@@ -62,7 +62,7 @@
   keys，并返回 new/missing keys；`scripts/train.py --init-from` 只复用 encoder/fusion/
   ConvGRU/prior/posterior mean 主干/decoder 主干和 mean head，6 个 logvar head keys
   重新初始化。debug Stage A checkpoint 已实测。
-- 验证：当时 50 个 pytest（当前 67，见 docs/VALIDATION）；合成 local Gaussian smoke 和真实 partial-VIL debug split
+- 验证：当时 50 个 pytest（当前 72，见 docs/VALIDATION）；合成 local Gaussian smoke 和真实 partial-VIL debug split
   1 epoch（从 debug Stage A checkpoint 初始化）均通过。这些是 pipeline 验证，
   不是正式结果。
 
@@ -84,7 +84,7 @@
 - 未来 12 步只用 global/local prior 和 ConvGRU；每个未来步重新采样 g 和 z。
 - `scripts/train.py --init-from` 可加载 Stage A 或 Local Gaussian checkpoint；
   从 local debug checkpoint 初始化 hierarchical model 有 32 个新 key。
-- 验证：当时 50 个 pytest（当前 67，见 docs/VALIDATION；含 hierarchical KL Monte Carlo、global/local loading 梯度、
+- 验证：当时 50 个 pytest（当前 72，见 docs/VALIDATION；含 hierarchical KL Monte Carlo、global/local loading 梯度、
   imagine 不调用 encoder、builder/初始化）；GPU batch 4 稳态 0.396 s/step、
   peak 24.95 GB；合成与真实 partial-VIL debug smoke 通过。
 - 待完成：loading map/global covariance contribution 的完整诊断输出，以及正式
@@ -103,7 +103,7 @@
 - Coverage 使用 empirical central intervals（默认 0.5/0.9）；reliability curve 未完。
 - Variogram Score 使用 Scheuerer & Hamill 的标准形式：`p=0.5`，比较
   `|y_i-y_j|^p` 与 `E|X_i-X_j|^p`，不取 p 次根；空间对同时覆盖相邻/中等/远距离
-  并包含两个方向（384×384 当前 672 对）；missing pixel 使相关对失效。
+  并包含两个方向（384×384 当前 722 对）；missing pixel 使相关对失效。
 - Energy Score 默认使用 p=1、valid VIL 场的
   `E||X-y|| - 0.5 E||X-X'||`（Euclidean L2 norm），保留 mask，并可通过
   `max_pixels` 降采样；p=2 仅保留用于对照，其样本估计退化为集合均值的平方误差。

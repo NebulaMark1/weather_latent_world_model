@@ -95,6 +95,42 @@ def test_local_model_sampling_reproducible() -> None:
     assert torch.equal(a["latent_states"], b["latent_states"])
 
 
+def test_local_model_local_mean_preserves_rng_and_matches_no_sample() -> None:
+    torch.manual_seed(0)
+    model = _local_model().eval()
+    vil = torch.randn(1, 1, 13, 32, 32)
+    ir069 = torch.randn(1, 1, 13, 32, 32)
+    ir107 = torch.randn(1, 1, 13, 32, 32)
+    with torch.no_grad():
+        torch.manual_seed(123)
+        normal = model(vil, ir069, ir107)
+        state_normal = torch.get_rng_state()
+        torch.manual_seed(123)
+        local_mean = model(
+            vil,
+            ir069,
+            ir107,
+            sample=True,
+            sample_local=False,
+        )
+        state_local_mean = torch.get_rng_state()
+        torch.manual_seed(123)
+        no_sample = model(vil, ir069, ir107, sample=False)
+        state_no_sample = torch.get_rng_state()
+    # Noise is still consumed in the mean-only mode, keeping RNG streams aligned.
+    assert torch.equal(state_normal, state_local_mean)
+    assert not torch.equal(state_normal, state_no_sample)
+    assert not torch.equal(normal["latent_states"], local_mean["latent_states"])
+    assert torch.equal(no_sample["pred_mean"], local_mean["pred_mean"])
+    assert torch.equal(no_sample["latent_states"], local_mean["latent_states"])
+    # sample=False is truly sampling-free; sample_local=False still consumes noise.
+    torch.manual_seed(123)
+    before = torch.get_rng_state()
+    with torch.no_grad():
+        model(vil, ir069, ir107, sample=False)
+    assert torch.equal(before, torch.get_rng_state())
+
+
 def test_local_model_gradients_include_new_heads() -> None:
     torch.manual_seed(0)
     model = _local_model()

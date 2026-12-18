@@ -4,9 +4,12 @@
 已有结果见 [RESULTS.md](RESULTS.md)，详细实现记录见各 Milestone 计划和
 `VALIDATION.md`。
 
+上游后续给出的 P0–P5 具体要求与当前实现状态见
+[P0_P5_PLAN.md](P0_P5_PLAN.md)。
+
 ## 1. 当前事实与判断
 
-- 工程链路（数据、模型、训练/恢复、概率评估、消融）已经实现，当前 67 个
+- 工程链路（数据、模型、训练/恢复、概率评估、消融）已经实现，当前 72 个
   pytest 通过。
 - 2018 random train / 2019 storm val 的 staged pilot 中：
   - Stage A（确定性多模态）点预测最好；

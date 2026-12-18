@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import torch
+import torch.nn.functional as F
 
 from ..models.gaussian import clamp_logvar
 
@@ -196,6 +197,213 @@ def mixture_variance_decomposition(
     }
 
 
+def _region_sum_pool(
+    values: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Sum values and valid-pixel counts over non-overlapping spatial regions."""
+    if region_size <= 0:
+        raise ValueError("region_size must be positive")
+    if values.shape != mask.shape:
+        raise ValueError("values and mask must have the same shape")
+    if values.ndim < 2:
+        raise ValueError("values must include spatial dimensions")
+    h, w = values.shape[-2:]
+    if h % region_size != 0 or w % region_size != 0:
+        raise ValueError("spatial dimensions must be divisible by region_size")
+    leading = values.shape[:-2]
+    v = values.float() * mask.to(dtype=values.dtype).float()
+    m = mask.to(dtype=torch.float32)
+    v_flat = v.reshape(-1, h, w).unsqueeze(1)
+    m_flat = m.reshape(-1, h, w).unsqueeze(1)
+    sums = F.avg_pool2d(v_flat, region_size, region_size) * float(
+        region_size * region_size
+    )
+    counts = F.avg_pool2d(m_flat, region_size, region_size) * float(
+        region_size * region_size
+    )
+    out_shape = (*leading, h // region_size, w // region_size)
+    return sums.squeeze(1).reshape(out_shape), counts.squeeze(1).reshape(
+        out_shape
+    )
+
+
+def regional_mean(
+    values: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Masked mean and valid count for every non-overlapping region."""
+    sums, counts = _region_sum_pool(values, mask, region_size)
+    return sums / counts.clamp_min(1.0), counts
+
+
+def regional_gaussian_mixture_moments(
+    component_means: torch.Tensor,
+    component_logvars: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+) -> dict[str, torch.Tensor]:
+    """Region-mean mixture moments with latent/decoder variance decomposition.
+
+    ``component_means`` and ``component_logvars`` have shape
+    ``[S, *leading, H, W]`` and ``mask`` has shape ``[*leading, H, W]``.
+    For each region R the returned moments follow
+
+    * latent variance = Var_s(mean_i_in_R(component_mean_s_i))
+    * decoder variance = mean_s(sum_i_in_R(component_variance_s_i) / N_R^2)
+    * total variance = latent + decoder
+    """
+    if component_means.shape != component_logvars.shape:
+        raise ValueError("component means and logvars must have matching shapes")
+    if component_means.shape[0] <= 0:
+        raise ValueError("mixture must contain at least one component")
+    if component_means.shape[1:] != mask.shape:
+        raise ValueError("mask must match component leading/spatial dimensions")
+    mask_expanded = mask.unsqueeze(0).expand_as(component_means)
+    region_means, counts = regional_mean(
+        component_means, mask_expanded, region_size
+    )
+    counts = counts[0]
+    variance_sums, _ = _region_sum_pool(
+        torch.exp(clamp_logvar(component_logvars.float())),
+        mask_expanded,
+        region_size,
+    )
+    safe_counts = counts.clamp_min(1.0)
+    mixture_mean = region_means.mean(dim=0)
+    latent_variance = region_means.var(dim=0, unbiased=False)
+    decoder_variance = (
+        variance_sums / safe_counts.unsqueeze(0).pow(2)
+    ).mean(dim=0)
+    total_variance = latent_variance + decoder_variance
+    latent_fraction = torch.where(
+        total_variance > 0,
+        latent_variance / total_variance.clamp_min(1e-30),
+        torch.zeros_like(total_variance),
+    )
+    return {
+        "mixture_mean": mixture_mean,
+        "latent_variance": latent_variance,
+        "decoder_variance": decoder_variance,
+        "total_variance": total_variance,
+        "latent_fraction": latent_fraction,
+        "valid_count": counts,
+    }
+
+
+def regional_sample_means(
+    samples: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+) -> torch.Tensor:
+    """Masked region mean for each ensemble member."""
+    if samples.ndim < 3:
+        raise ValueError("samples must be [S, *target.shape]")
+    if samples.shape[1:] != mask.shape:
+        raise ValueError("mask must match samples[1:]")
+    return regional_mean(
+        samples, mask.unsqueeze(0).expand_as(samples), region_size
+    )[0]
+
+
+def regional_mixture_metrics(
+    target: torch.Tensor,
+    component_means: torch.Tensor,
+    component_logvars: torch.Tensor,
+    sample_fields: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+    *,
+    coverage_levels: tuple[float, ...] = (0.5, 0.9),
+) -> dict[str, list[float]]:
+    """Aggregate regional-mean point/probabilistic metrics per lead.
+
+    Regional units are non-overlapping ``region_size``-pixel tiles.  Point
+    metrics use the mixture mean; CRPS, coverage and interval widths use the
+    ensemble of sampled decoder fields averaged over the valid pixels of each
+    region.  Values are sums over valid regions (plus region counts) so they
+    can be accumulated across batches.
+    """
+    if target.shape != mask.shape:
+        raise ValueError("target and mask must match")
+    if component_means.ndim != target.ndim + 1:
+        raise ValueError("components must be [S, *target.shape]")
+    if sample_fields.shape != component_means.shape:
+        raise ValueError("sample_fields must match component shapes")
+    moments = regional_gaussian_mixture_moments(
+        component_means, component_logvars, mask, region_size
+    )
+    target_region, counts = regional_mean(target, mask, region_size)
+    sample_region = regional_sample_means(sample_fields, mask, region_size)
+    n_leads = target.shape[1]
+    names = [
+        "mse",
+        "mae",
+        "crps",
+        "latent_variance",
+        "decoder_variance",
+        "total_variance",
+        "latent_fraction",
+        "valid_pixels",
+    ]
+    for level in coverage_levels:
+        names.extend(
+            [
+                f"coverage_{level:g}",
+                f"interval_width_{level:g}",
+            ]
+        )
+    out: dict[str, list[float]] = {
+        name: [0.0] * n_leads for name in names
+    }
+    out["n_regions"] = [0.0] * n_leads
+    for k in range(n_leads):
+        valid = counts[:, k] > 0
+        n_valid = int(valid.sum().item())
+        out["n_regions"][k] = float(n_valid)
+        if n_valid == 0:
+            continue
+        target_lead = target_region[:, k][valid]
+        mixture_mean = moments["mixture_mean"][:, k][valid]
+        sample_lead = sample_region[:, :, k][:, valid]
+        out["mse"][k] = float(
+            (mixture_mean - target_lead).pow(2).sum().item()
+        )
+        out["mae"][k] = float(
+            (mixture_mean - target_lead).abs().sum().item()
+        )
+        out["crps"][k] = float(
+            ensemble_crps(target_lead, sample_lead).sum().item()
+        )
+        out["latent_variance"][k] = float(
+            moments["latent_variance"][:, k][valid].sum().item()
+        )
+        out["decoder_variance"][k] = float(
+            moments["decoder_variance"][:, k][valid].sum().item()
+        )
+        out["total_variance"][k] = float(
+            moments["total_variance"][:, k][valid].sum().item()
+        )
+        out["latent_fraction"][k] = float(
+            moments["latent_fraction"][:, k][valid].sum().item()
+        )
+        out["valid_pixels"][k] = float(counts[:, k][valid].sum().item())
+        for level in coverage_levels:
+            alpha = (1.0 - level) / 2.0
+            coverage = ensemble_coverage_membership(
+                target_lead, sample_lead, level
+            )
+            lower = torch.quantile(sample_lead, alpha, dim=0)
+            upper = torch.quantile(sample_lead, 1.0 - alpha, dim=0)
+            out[f"coverage_{level:g}"][k] = float(coverage.sum().item())
+            out[f"interval_width_{level:g}"][k] = float(
+                (upper - lower).sum().item()
+            )
+    return out
+
+
 def ensemble_coverage_membership(
     target: torch.Tensor,
     samples: torch.Tensor,
@@ -290,3 +498,27 @@ def variogram_score(
             ).sum(dim=-1).clamp(min=1e-12)
         score = score / denominator
     return score
+
+
+def variogram_pair_counts(
+    mask: torch.Tensor,
+    pairs: torch.Tensor,
+) -> torch.Tensor:
+    """Number of valid pixel pairs per frame for a variogram mask."""
+    if mask.ndim < 2:
+        raise ValueError("mask must end with spatial H, W dims")
+    if pairs.ndim != 2 or pairs.shape[1] != 2:
+        raise ValueError("pairs must be [P, 2]")
+    h, w = mask.shape[-2:]
+    n = h * w
+    if pairs.numel() and (
+        int(pairs.min().item()) < 0 or int(pairs.max().item()) >= n
+    ):
+        raise ValueError("pair indices are out of range")
+    if pairs.shape[0] == 0:
+        return torch.zeros(mask.shape[:-2], device=mask.device)
+    mask_flat = mask.bool().reshape(*mask.shape[:-2], n)
+    i = pairs[:, 0].to(device=mask.device, dtype=torch.long)
+    j = pairs[:, 1].to(device=mask.device, dtype=torch.long)
+    valid = mask_flat[..., i] & mask_flat[..., j]
+    return valid.sum(dim=-1).to(dtype=torch.float32)

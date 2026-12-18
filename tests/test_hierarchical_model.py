@@ -174,6 +174,65 @@ def test_hierarchical_sampling_reproducible_and_imagine_without_encoder() -> Non
     assert final_state.shape == (1, 32, 4, 4)
 
 
+def test_hierarchical_interventions_share_rng_and_use_conditional_means() -> None:
+    torch.manual_seed(0)
+    model = _hierarchical_model().eval()
+    vil = torch.randn(1, 1, 13, 32, 32)
+    ir069 = torch.randn(1, 1, 13, 32, 32)
+    ir107 = torch.randn(1, 1, 13, 32, 32)
+    with torch.no_grad():
+        torch.manual_seed(123)
+        normal = model(vil, ir069, ir107)
+        state_normal = torch.get_rng_state()
+
+        variants = {
+            "global_mean": {"sample_global": False},
+            "local_mean": {"sample_local": False},
+            "all_mean": {"sample_global": False, "sample_local": False},
+            "global_history_mean": {"global_mean_history": True},
+            "global_future_mean": {"global_mean_future": True},
+            "global_both_mean": {
+                "global_mean_history": True,
+                "global_mean_future": True,
+            },
+        }
+        outputs = {}
+        for name, kwargs in variants.items():
+            torch.manual_seed(123)
+            outputs[name] = model(vil, ir069, ir107, **kwargs)
+            # Every flag combination consumes the same base noise stream.
+            assert torch.equal(state_normal, torch.get_rng_state()), name
+
+        torch.manual_seed(123)
+        no_sample = model(vil, ir069, ir107, sample=False)
+        state_no_sample = torch.get_rng_state()
+
+    # Mean-only latent interventions still consume random draws, so their RNG
+    # state matches normal sampling, while sample=False does not.
+    assert not torch.equal(state_no_sample, state_normal)
+    # all_mean with sample=True must match sample=False predictions.
+    assert torch.equal(no_sample["pred_mean"], outputs["all_mean"]["pred_mean"])
+    assert torch.equal(
+        no_sample["latent_states"], outputs["all_mean"]["latent_states"]
+    )
+    assert torch.equal(
+        no_sample["future_latent_states"],
+        outputs["all_mean"]["future_latent_states"],
+    )
+    # The interventions should actually change the sampled rollout.
+    for name in (
+        "global_mean",
+        "local_mean",
+        "all_mean",
+        "global_history_mean",
+        "global_future_mean",
+        "global_both_mean",
+    ):
+        assert not torch.equal(
+            normal["pred_mean"], outputs[name]["pred_mean"]
+        ), name
+
+
 def test_hierarchical_builder_and_stage_a_loading() -> None:
     cfg = load_config(ROOT / "configs/hierarchical_rssm.yaml")
     model = build_world_model(cfg)
