@@ -6,6 +6,7 @@
 
 上游后续给出的 P0–P5 具体要求与当前实现状态见
 [P0_P5_PLAN.md](P0_P5_PLAN.md)。
+P0 的首轮结果见 [P0_RESULTS.md](P0_RESULTS.md)。
 
 ## 1. 当前事实与判断
 

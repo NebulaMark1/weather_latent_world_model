@@ -87,7 +87,9 @@
   MAE=9.808、CSI16=0.7472、POD=0.8300。Stage B local pilot 已完成（early stop，
   best epoch 4；full-val NLL=-2.0184）；Stage C hierarchical 也已完成（early stop，
   best epoch 1；full-val NLL=-2.1037）。
-  Scale-up Stage A pilot（1,254-event manifest）已用 debug job 1304 启动。
+  Scale-up Stage A pilot（1,254-event manifest，debug job 1304）已完成 20 epochs：
+  best epoch 15，trainer val_total=0.042037、val MSE=0.006862、val MAE=0.035175
+  （537-event pilot 为 0.045005/0.007536/0.037469）。
 - 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
   （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
   正式 pilot 仍会按同一命令/输出目录监控。

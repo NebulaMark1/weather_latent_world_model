@@ -4,6 +4,8 @@
 未完成的正式实验在末尾列出。中间产物位于 `outputs/`，详细过程记录见
 `docs/VALIDATION.md`、`docs/ABLATIONS.md`、`docs/M3_PLAN.md` 和 `docs/M4_PLAN.md`。
 讨论后的后续研究方向见 [NEXT_STAGE_PLAN.md](NEXT_STAGE_PLAN.md)。
+上游 P0–P5 诊断计划和 P0 结果见 [P0_P5_PLAN.md](P0_P5_PLAN.md) 与
+[P0_RESULTS.md](P0_RESULTS.md)。
 
 ## 1. 当前数据
 
@@ -41,6 +43,11 @@ subset、early stopping 6；Stage B 从 Stage A 初始化，Stage C 从 Stage B 
   stochastic rollout、mixture mean/NLL、ensemble CRPS、固定 validation seed
   并恢复训练 RNG）；上述 B/C checkpoint 是在修复前按单样本 validation 训练并
   early-stop 的，不能代表新验证协议下的训练结果。
+- 1,254-event scale-up Stage A（debug job 1304）已完成 20 epochs：best epoch 15，
+  trainer 256-window val_total=0.042037、val MSE=0.006862、val MAE=0.035175；
+  537-event Stage A 对应值为 0.045005/0.007536/0.037469（MSE 相对下降约 8.9%）。
+  这支持“增加训练数据会改善确定性基线”，但不是 formal 1293-window 复算，也
+  不是对 Global Mist 的验证。
 
 ## 3. 内部 2018-val Stage A (非正式)
 
@@ -127,5 +134,6 @@ variance 远小于 decoder conditional variance；总方差基本由 decoder 条
 3. 在完整数据上完成正式 Stage A/B/C 训练（80-epoch 配置已存在，尚不能开工）；
 4. 完成 K=4/16、no-loading、no-reconstruction、缺失模态等正式消融；
 5. 在完整 val/test 上用 MC=20 做最终概率评估和论文级表格/图；
-6. 当前 scale-up Stage A pilot（1,254 train events，debug job 1304）正在运行，
-   结果出来后与 537-event pilot 比较数据规模影响。
+6. scale-up Stage A pilot（1,254 train events，debug job 1304）已完成；trainer
+   validation 相比 537-event pilot 改善，但仍需用正式 evaluator 复核并用于后续
+   scale-up A2/B/C 初始化。

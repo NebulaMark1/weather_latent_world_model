@@ -127,7 +127,7 @@ def _plot_curves(
     for category in ("full", "valid_echo", "strong_echo"):
         values: dict[str, dict[str, list[tuple[int, float]]]] = {}
         for path, record in records:
-            label = path.stem
+            label = f"{path.parent.name}/{path.stem}"
             regional = record["probabilistic_metrics"]["regional"]
             for scale, categories in regional.get("results", {}).items():
                 payload = categories.get(category)

@@ -108,12 +108,13 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
 
 - P0.1 区域分解/区域均值指标 helpers 已实现并有单测；MC evaluator 支持
   `--regional-metrics`，可输出 JSON；新增
-  `scripts/summarize_regional.py` 生成汇总 CSV 和曲线。32-window MC=20
-  诊断任务已提交（需等资源/额度）。
+  `scripts/summarize_regional.py` 生成汇总 CSV 和曲线。32/128-window MC=20
+  诊断已完成，128-window 结果见 `P0_RESULTS.md`。
 - P0.2 `sample_global`/`sample_local`/`global_mean_history`/`global_mean_future`
-  模型参数和 evaluator 参数已实现；RNG 对齐测试通过。干预模式结果待跑。
+  模型参数和 evaluator 参数已实现；RNG 对齐测试通过。C/B/C-no-loading 干预模式
+  已在 32/128 windows 上运行，结果见 `P0_RESULTS.md`。
 - P0.3 dense near/medium/far Variogram、有效对归一化、无有效对帧排除和 legacy
-  保留已实现；待跑正式结果。
+  保留已实现；128-window 结果见 `P0_RESULTS.md`。
 - P1–P5 尚未开始；A2、mask-aware 双通道 encoder、cross-region update 协议等
   仍待实现。
 

@@ -618,4 +618,6 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   - 输出 JSON；`scripts/summarize_regional.py` 生成 CSV 与曲线。
 - Variogram 新增 dense near/medium/far bands、有效像素对归一化、无有效对帧排除；
   legacy 未归一化 `variogram` 字段保留。
-- 当前 72 个 pytest 通过；P0.1 32-window MC=20 诊断任务已提交，等待 GPU 资源。
+- P0.1–P0.3 的 32/128-window MC=20 诊断已完成；128-window 结果、曲线和
+  干预对比见 `docs/P0_RESULTS.md`。
+- 当前 72 个 pytest 通过。
