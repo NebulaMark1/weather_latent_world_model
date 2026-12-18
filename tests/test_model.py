@@ -9,6 +9,7 @@ from sevir_hwlm.models.conv_gru import ConvGRU
 from sevir_hwlm.models.decoder import Decoder
 from sevir_hwlm.models.dynamics import DeterministicPosterior, DeterministicPrior
 from sevir_hwlm.models.encoder import Causal3DCNN, ObservationEncoder
+from sevir_hwlm.models.fusion import GatedFusion
 from sevir_hwlm.models.world_model import (
     DeterministicWorldModel,
     build_deterministic_model,
@@ -122,6 +123,17 @@ def test_modality_mask_suppresses_missing_input() -> None:
     assert torch.allclose(
         all_missing["modality_weights"], torch.zeros(1, 13, 3), atol=1e-7
     )
+
+
+def test_gated_fusion_mask_is_amp_compatible() -> None:
+    fusion = GatedFusion(channels=4, num_modalities=2)
+    features = [torch.randn(1, 4, 2, 3, 3) for _ in range(2)]
+    with torch.autocast(device_type="cpu", dtype=torch.float16):
+        fused, weights = fusion(
+            features, modality_mask=torch.tensor([[1.0, 0.0]])
+        )
+    assert torch.isfinite(fused).all()
+    assert torch.allclose(weights[:, :, 1], torch.zeros(1, 2), atol=1e-6)
 
 
 def test_gradients_reach_every_component() -> None:

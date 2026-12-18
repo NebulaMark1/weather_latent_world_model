@@ -74,7 +74,7 @@ class GatedFusion(nn.Module):
             b, t, self.num_modalities
         )
         logits = logits.masked_fill(
-            mask.unsqueeze(1) <= 0, -1e9
+            mask.unsqueeze(1) <= 0, torch.finfo(logits.dtype).min
         )
         alpha = torch.softmax(logits, dim=-1)
         alpha = alpha * mask.unsqueeze(1)

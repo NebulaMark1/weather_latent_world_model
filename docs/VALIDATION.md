@@ -390,17 +390,35 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - local debug checkpoint、1 window CPU smoke：IR107 missing 时两种 evaluator
   仍输出有限指标，MSE≈70.34（同一窗口完整输入 MSE≈70.19）；这是 pipeline
   验证，不是正式缺失模态结论。
-- 当前 62 个 pytest 通过。
+- 当前 63 个 pytest 通过。
 
-## 2026-12-18：初步 missing-modality 结果
+## 2026-12-18：内部 2018-val Stage A pilot 完成
 
-- 内部 2018 Stage A checkpoint（best epoch 4）、4 个内部 val windows、CPU：
-  - 完整输入：MSE=295.26、MAE=7.895、CSI16=0.6815、POD=0.8220；
-  - 缺失 VIL input：MSE=1405.10、MAE=23.065、CSI16=0.2530、POD=0.5813；
-  - 缺失 IR069：MSE=297.13、MAE=7.881、CSI16=0.6855；
-  - 缺失 IR107：MSE=298.53、MAE=7.875、CSI16=0.6859。
-- VIL input 缺失时明显退化；IR input 缺失在此小样本上影响很小。结果仅用于验证
-  modality-mask 评估路径，正式缺失模态实验待正式 checkpoint 和完整 val/test。
+- background job 1266 用内部 2018 train/val split（430/107 events、1290/321
+  windows）完成 20 epochs，best epoch 20，训练耗时约 2373 s：
+  - train forecast MSE=0.002610、MAE=0.022829、train_total=0.026590；
+  - val forecast MSE=0.003809、MAE=0.028668、val_total=0.032477。
+- 用 `evaluate.py` 在全部 321 个内部 val windows 上复算：
+  encoded MSE=244.41、MAE=7.239、threshold-16 CSI=0.7539、POD=0.8552、
+  SUCR=0.8642、BIAS=0.9896。
+- 这是 2018 内部时间 val 的开发 pilot，不是正式 2019-val pilot。
+
+## 2026-12-18：缺失模态完整内部 val 结果
+
+- 在内部 Stage A 最终 checkpoint（best epoch 20）上，对 321 个内部 val windows
+  评估；结果由 `--drop-modalities` 生成，缺失 input 置零并由 fusion mask 排除：
+
+| 缺失模态 | encoded MSE | MAE | threshold-16 CSI | POD | SUCR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| none | 244.41 | 7.239 | 0.7539 | 0.8552 | 0.8642 |
+| VIL | 1293.48 | 20.259 | 0.2837 | 0.3948 | 0.5022 |
+| IR069 | 249.07 | 7.295 | 0.7526 | 0.8504 | 0.8674 |
+| IR107 | 250.23 | 7.392 | 0.7488 | 0.8561 | 0.8566 |
+
+- VIL input 缺失时明显退化；IR input 缺失在这个内部 val 上影响较小。
+- 此前基于 epoch 4 的 4-window CPU smoke 已被本结果取代。
+- 第一次 GPU AMP 评测暴露 fusion mask 的 `-1e9` fill 在 fp16 下溢出；已改为
+  `torch.finfo(logits.dtype).min`，并加入 AMP 兼容性单测；当前 63 个 pytest 通过。
 
 ## 2026-12-18：2019 val IR107 文件检查
 

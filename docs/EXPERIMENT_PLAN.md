@@ -71,7 +71,9 @@
   warmup+cosine、960 steps、无发散），Stage A 正式 pilot 仍待完整 VIL 和
   2019 val 块。为利用等待时间，另建 2018 内部 train/val split（430/107 events，
   train-only IR stats）并提交 background Stage A pilot（job 1266，2h），它不是
-  正式 2019-val pilot。
+  正式 2019-val pilot。该内部 pilot 已完成 20 epochs（best epoch 20，
+  val_total=0.03248、val MSE=0.00381、val MAE=0.02867）；随后在 321 个内部
+  val windows 上评估得到 encoded MSE=244.41、MAE=7.239、CSI16=0.7539。
 - 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
   （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
   正式 pilot 仍会按同一命令/输出目录监控。

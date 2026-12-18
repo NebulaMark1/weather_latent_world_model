@@ -40,17 +40,18 @@
 完整 2018 train 和正式 2019 val/test split 上重新运行；当前结果只验证了
 VIL-only 配置和数据/训练路径。
 
-## 初步缺失模态结果（2026-12-18）
+## 缺失模态结果（内部 2018 val，非正式）
 
-在内部 2018 Stage A checkpoint（best epoch 4）上，对 4 个内部 val windows
-做 CPU 评估；缺失模态 input 在 normalized space 置零并由 fusion mask 排除：
+在内部 2018 Stage A 最终 checkpoint（best epoch 20）上，对 321 个内部 val
+windows 做评估；缺失模态 input 在 normalized space 置零并由 fusion mask 排除：
 
-| 缺失模态 | encoded MSE | MAE | threshold-16 CSI | POD |
-| --- | ---: | ---: | ---: | ---: |
-| none | 295.26 | 7.895 | 0.6815 | 0.8220 |
-| VIL | 1405.10 | 23.065 | 0.2530 | 0.5813 |
-| IR069 | 297.13 | 7.881 | 0.6855 | 0.8203 |
-| IR107 | 298.53 | 7.875 | 0.6859 | 0.8258 |
+| 缺失模态 | encoded MSE | MAE | threshold-16 CSI | POD | SUCR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| none | 244.41 | 7.239 | 0.7539 | 0.8552 | 0.8642 |
+| VIL | 1293.48 | 20.259 | 0.2837 | 0.3948 | 0.5022 |
+| IR069 | 249.07 | 7.295 | 0.7526 | 0.8504 | 0.8674 |
+| IR107 | 250.23 | 7.392 | 0.7488 | 0.8561 | 0.8566 |
 
-VIL input 缺失造成明显退化；去掉 IR069/IR107 在这个小样本上影响很小。
-这与 VIL-only 消融的观察方向一致，但样本只有 4 个 windows，不能作为正式结论。
+VIL input 缺失造成明显退化；去掉 IR069/IR107 有较小幅度的退化/波动。
+这与 VIL-only 消融的观察方向一致；内部 2018 val 仍不是正式 2019 val，正式
+缺失模态实验待正式 checkpoint。
