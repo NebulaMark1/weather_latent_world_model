@@ -296,6 +296,10 @@ VIL-only, K variants, no-loading/reconstruction variants) remain to be run on
 the complete data; their configs are listed in
 [docs/ABLATIONS.md](docs/ABLATIONS.md).
 
+To test missing-modality forecasts, pass `--drop-modalities ir069 ir107` to
+`evaluate.py` or `evaluate_probabilistic.py`; dropped inputs are zero-filled in
+normalized space and excluded by the fusion gate.
+
 Collect multiple evaluation JSONs into one CSV/Markdown comparison table:
 
 ```bash

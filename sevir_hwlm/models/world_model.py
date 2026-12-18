@@ -64,6 +64,7 @@ class DeterministicWorldModel(nn.Module):
         ir107: torch.Tensor | None = None,
         target: torch.Tensor | None = None,
         *,
+        modality_mask: torch.Tensor | None = None,
         return_aux: bool = False,
         reconstruct: bool | None = None,
     ) -> dict[str, Any]:
@@ -71,7 +72,11 @@ class DeterministicWorldModel(nn.Module):
         # in the forward pass; future observations must not enter the rollout.
         del target
         e, modality_weights = self.encoder(
-            vil, ir069, ir107, return_weights=True
+            vil,
+            ir069,
+            ir107,
+            modality_mask=modality_mask,
+            return_weights=True,
         )
         b, c, t, h, w = e.shape
         if t != self.input_frames:
@@ -194,12 +199,19 @@ class LocalGaussianWorldModel(nn.Module):
         ir107: torch.Tensor | None = None,
         target: torch.Tensor | None = None,
         *,
+        modality_mask: torch.Tensor | None = None,
         return_aux: bool = False,
         reconstruct: bool | None = None,
         sample: bool = True,
     ) -> dict[str, Any]:
         del target
-        e, modality_weights = self.encoder(vil, ir069, ir107, return_weights=True)
+        e, modality_weights = self.encoder(
+            vil,
+            ir069,
+            ir107,
+            modality_mask=modality_mask,
+            return_weights=True,
+        )
         b, c, t, h, w = e.shape
         if t != self.input_frames:
             raise ValueError(
@@ -327,12 +339,19 @@ class HierarchicalGaussianWorldModel(nn.Module):
         ir107: torch.Tensor | None = None,
         target: torch.Tensor | None = None,
         *,
+        modality_mask: torch.Tensor | None = None,
         return_aux: bool = False,
         reconstruct: bool | None = None,
         sample: bool = True,
     ) -> dict[str, Any]:
         del target
-        e, modality_weights = self.encoder(vil, ir069, ir107, return_weights=True)
+        e, modality_weights = self.encoder(
+            vil,
+            ir069,
+            ir107,
+            modality_mask=modality_mask,
+            return_weights=True,
+        )
         b, c, t, h, w = e.shape
         if t != self.input_frames:
             raise ValueError(

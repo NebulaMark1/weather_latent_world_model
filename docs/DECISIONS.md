@@ -18,7 +18,7 @@
 - 状态布局与规划一致：`s_t` 为 ConvGRU 确定性状态，`z_t` 为 128×48×48 latent。
 - 为了让 13 帧之后的 12 步真正可 rollout，同时给 M3/M4 一个公平对照，Stage A 使用**确定性 prior/posterior mean network**：posterior 输入 `(s_{t-1}, e_t)`，prior 只输入 `s_{t-1}`；未来 12 步只用 prior 和 ConvGRU，不调用 observation encoder。
 - Stage A 没有 KL；prior 由 12 步未来 forecast loss 训练，posterior 由 reconstruction 和 future forecast 共同训练。M3 将把这两个 mean network 扩展为带方差的 Gaussian prior/posterior。
-- Observation encoder：三模态各自独立 causal 3D CNN，时间卷积左 pad 2、右 pad 0；每个时刻做 GAP 后经 MLP 得 modality weights，softmax 加权融合。
+- Observation encoder：三模态各自独立 causal 3D CNN，时间卷积左 pad 2、右 pad 0；每个时刻做 GAP 后经 MLP 得 modality weights，softmax 加权融合。可选 `modality_mask`（1=present）会把缺失模态 feature 置零、在 gate 中排除并重新归一化；默认全部 present。
 - 因果性细节：3D encoder 里的 GroupNorm 必须按时间片独立归一化，否则一个普通 5D GroupNorm 会混入未来帧；代码中实现为 `PerTimeGroupNorm3d`。
 - Decoder：只以 `z_t` 为输入、无历史高分辨率 skip、未来各步共享参数；通道/分辨率按规划（128@96 → 64@192 → 32@384 → 1@384）。目前输出均值，logvar head 留给 M3。
 - Loss：forecast 使用 mask-aware MSE + MAE；历史 VIL reconstruction 使用相同确定性 loss、权重 0.1 且可关闭。归约方式是每帧先对 valid pixel 平均，再对 valid frame 平均。

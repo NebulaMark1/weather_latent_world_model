@@ -79,6 +79,51 @@ def test_encoder_is_temporally_causal() -> None:
     assert not torch.allclose(y[:, :, 12], y_changed[:, :, 12])
 
 
+def test_modality_mask_suppresses_missing_input() -> None:
+    torch.manual_seed(0)
+    model = _tiny_model().eval()
+    vil = torch.randn(1, 1, 13, 32, 32)
+    ir069 = torch.randn(1, 1, 13, 32, 32)
+    ir107 = torch.randn(1, 1, 13, 32, 32)
+    mask = torch.tensor([[1.0, 0.0, 1.0]])
+    with torch.no_grad():
+        out_a = model(
+            vil,
+            ir069,
+            ir107,
+            modality_mask=mask,
+            reconstruct=False,
+            return_aux=True,
+        )
+        out_b = model(
+            vil,
+            ir069 + 5.0,
+            ir107,
+            modality_mask=mask,
+            reconstruct=False,
+            return_aux=True,
+        )
+        all_missing = model(
+            vil,
+            ir069,
+            ir107,
+            modality_mask=torch.zeros(1, 3),
+            reconstruct=False,
+            return_aux=True,
+        )
+    assert torch.allclose(out_a["pred_mean"], out_b["pred_mean"], atol=1e-6)
+    assert torch.allclose(
+        out_a["modality_weights"][:, :, 1], torch.zeros(1, 13), atol=1e-7
+    )
+    assert torch.allclose(
+        out_a["modality_weights"].sum(dim=-1), torch.ones(1, 13), atol=1e-5
+    )
+    assert torch.isfinite(all_missing["pred_mean"]).all()
+    assert torch.allclose(
+        all_missing["modality_weights"], torch.zeros(1, 13, 3), atol=1e-7
+    )
+
+
 def test_gradients_reach_every_component() -> None:
     torch.manual_seed(0)
     model = _tiny_model()

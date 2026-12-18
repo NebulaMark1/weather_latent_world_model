@@ -380,3 +380,14 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - 已为 `debug-pilot20-v1`、`local-debug-pilot20-v1`、
   `hier-debug-pilot20-v1` 生成曲线 PNG 并检查代码可运行；当前 61 个 pytest
   通过。
+
+## 2026-12-18：模态缺失评估入口
+
+- 模型 fusion 支持可选 `modality_mask`（1=present）：缺失模态 feature 置零、
+  gate 排除该模态并重归一化；`evaluate.py` 和 `evaluate_probabilistic.py`
+  新增 `--drop-modalities`，在 normalized space 将缺失 input 置零并传入 mask；
+  输出记录 `dropped_modalities` 与 `missing_modality_fill=zeros_normalized`。
+- local debug checkpoint、1 window CPU smoke：IR107 missing 时两种 evaluator
+  仍输出有限指标，MSE≈70.34（同一窗口完整输入 MSE≈70.19）；这是 pipeline
+  验证，不是正式缺失模态结论。
+- 当前 62 个 pytest 通过。

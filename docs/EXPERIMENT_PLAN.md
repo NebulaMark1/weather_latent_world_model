@@ -92,4 +92,5 @@
   完整 val/test 的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待
   完成；VIL-only、K=4/16、no-reconstruction、no-loading 消融配置已准备；已完成
   VIL-only deterministic 的初步 debug 消融，单窗口 diagnostics 脚本、reliability
-  curve、误差—不确定性分析和 Energy Score 已实现。当前测试总数 61。
+  curve、误差—不确定性分析和 Energy Score 已实现；模态缺失评估支持
+  `--drop-modalities`。当前测试总数 62。

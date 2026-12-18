@@ -109,6 +109,7 @@ class ObservationEncoder(nn.Module):
         ir069: torch.Tensor | None = None,
         ir107: torch.Tensor | None = None,
         *,
+        modality_mask: torch.Tensor | None = None,
         return_weights: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         available = {"vil": vil, "ir069": ir069, "ir107": ir107}
@@ -118,7 +119,7 @@ class ObservationEncoder(nn.Module):
             if x is None:
                 raise ValueError(f"missing observation for modality {modality!r}")
             features.append(self.encoders[modality](x))
-        fused, weights = self.fusion(features)
+        fused, weights = self.fusion(features, modality_mask=modality_mask)
         if return_weights:
             return fused, weights
         return fused

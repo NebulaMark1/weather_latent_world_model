@@ -22,7 +22,9 @@
 
 这些配置共享同一 train/val/test split、encoder/fusion/ConvGRU/decoder 规模
 （VIL-only 配置按设计减少 encoder 分支）。正式消融训练和结果仍待完整数据；
-模态缺失输入测试尚未实现。
+模态缺失测试：`evaluate.py` / `evaluate_probabilistic.py` 支持
+`--drop-modalities`；缺失模态 input 在 normalized space 置零，并在 fusion 中
+通过 `modality_mask` 排除；正式对比结果待跑。
 
 ## 初步 debug 结果（2026-12-18）
 

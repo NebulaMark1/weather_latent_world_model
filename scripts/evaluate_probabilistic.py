@@ -130,6 +130,13 @@ def main() -> None:
     parser.add_argument("--device", default=None)
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--out", default=None)
+    parser.add_argument(
+        "--drop-modalities",
+        nargs="+",
+        default=[],
+        choices=["vil", "ir069", "ir107"],
+        help="zero and mask input modalities for missing-modality tests",
+    )
     args = parser.parse_args()
 
     checkpoint_path = Path(args.checkpoint)
@@ -190,6 +197,10 @@ def main() -> None:
     input_modalities = tuple(
         cfg["data"].get("input_modalities", ("vil", "ir069", "ir107"))
     )
+    drop_set = set(args.drop_modalities)
+    effective_drop = [
+        modality for modality in model.encoder.modalities if modality in drop_set
+    ]
 
     n_leads = int(model_cfg.get("forecast_frames", 12))
     thresholds = [
@@ -261,6 +272,21 @@ def main() -> None:
                 else value
                 for key, value in batch.items()
             }
+            modality_mask = None
+            if effective_drop:
+                batch_size_now = int(
+                    batch[f"{model.encoder.modalities[0]}_input"].shape[0]
+                )
+                modality_mask = torch.ones(
+                    (batch_size_now, len(model.encoder.modalities)),
+                    device=device,
+                )
+                for index, modality in enumerate(model.encoder.modalities):
+                    if modality in drop_set:
+                        batch[f"{modality}_input"] = torch.zeros_like(
+                            batch[f"{modality}_input"]
+                        )
+                        modality_mask[:, index] = 0.0
             target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
             target_mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4).bool()
             b, t, c, h, w = target.shape
@@ -282,6 +308,7 @@ def main() -> None:
                     out = model(
                         **{m: batch[f"{m}_input"] for m in input_modalities},
                         reconstruct=False,
+                        modality_mask=modality_mask,
                     )
                 pred_mean = out["pred_mean"].float()
                 pred_logvar = clamp_logvar(out["pred_logvar"].float())
@@ -444,6 +471,8 @@ def main() -> None:
         "model_type": (
             "hierarchical_gaussian" if use_global else "local_gaussian"
         ),
+        "dropped_modalities": effective_drop,
+        "missing_modality_fill": "zeros_normalized",
         "deterministic_metrics": deterministic,
         "threshold_metrics": threshold_metrics,
         "probabilistic_metrics": {
