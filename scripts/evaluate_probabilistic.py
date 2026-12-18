@@ -120,6 +120,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--num-workers", type=int, default=None)
     parser.add_argument("--mc-samples", type=int, default=None)
+    parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--coverage-levels", nargs="+", type=float, default=[0.5, 0.9])
     parser.add_argument(
         "--reliability",
@@ -127,6 +128,19 @@ def main() -> None:
         help="also compute a 10%%..90%% nominal-coverage reliability curve",
     )
     parser.add_argument("--variogram-p", type=float, default=0.5)
+    parser.add_argument(
+        "--energy-score-p",
+        type=float,
+        default=1.0,
+        choices=[1.0, 2.0],
+        help="Energy Score exponent; p=1 is the fixed default.",
+    )
+    parser.add_argument(
+        "--energy-max-pixels",
+        type=int,
+        default=None,
+        help="optionally subsample valid pixels for the Energy Score",
+    )
     parser.add_argument("--device", default=None)
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--out", default=None)
@@ -168,7 +182,7 @@ def main() -> None:
         if args.num_workers is not None
         else training.get("num_workers", 4)
     )
-    seed = int(cfg.get("seed", 0))
+    seed = int(args.seed if args.seed is not None else cfg.get("seed", 0))
     torch.manual_seed(seed)
     if device.type == "cuda":
         torch.cuda.manual_seed_all(seed)
@@ -236,6 +250,9 @@ def main() -> None:
         "crps_gaussian_mean",
         "predictive_std",
         "predictive_variance",
+        "predictive_latent_variance",
+        "predictive_decoder_variance",
+        "predictive_total_variance",
     )
     metric_sums = {name: [0.0] * n_leads for name in metric_names}
     metric_counts = {name: [0.0] * n_leads for name in metric_names}
@@ -293,6 +310,8 @@ def main() -> None:
             if t != n_leads:
                 raise RuntimeError("target lead count differs from model forecast_frames")
             mean_sum = torch.zeros_like(target)
+            mean_sq_sum = torch.zeros_like(target)
+            decoder_var_sum = torch.zeros_like(target)
             component_nll_sum = torch.zeros_like(target)
             component_crps_sum = torch.zeros_like(target)
             logsumexp = None
@@ -313,6 +332,8 @@ def main() -> None:
                 pred_mean = out["pred_mean"].float()
                 pred_logvar = clamp_logvar(out["pred_logvar"].float())
                 mean_sum += pred_mean
+                mean_sq_sum += pred_mean.pow(2)
+                decoder_var_sum += torch.exp(pred_logvar)
                 component_nll = 0.5 * (
                     pred_logvar
                     + (target - pred_mean).pow(2) * torch.exp(-pred_logvar)
@@ -331,6 +352,11 @@ def main() -> None:
                     0.5 * pred_logvar
                 ) * torch.randn_like(pred_mean)
             pred_mean_mix = mean_sum / float(mc_samples)
+            latent_variance = (
+                mean_sq_sum / float(mc_samples) - pred_mean_mix.pow(2)
+            ).clamp_min(0.0)
+            decoder_variance = decoder_var_sum / float(mc_samples)
+            total_variance = latent_variance + decoder_variance
             mixture_nll = -logsumexp + math.log(float(mc_samples))
             mean_component_nll = component_nll_sum / float(mc_samples)
             crps_ensemble = ensemble_crps(target, sample_fields)
@@ -395,7 +421,11 @@ def main() -> None:
             )
             _accumulate_lead_scores(variogram_sums, variogram_counts, vscores)
             escores = energy_score_per_frame(
-                target, sample_fields, target_mask, p=2.0
+                target,
+                sample_fields,
+                target_mask,
+                p=args.energy_score_p,
+                max_pixels=args.energy_max_pixels,
             )
             finite_energy = torch.isfinite(escores)
             for k in range(n_leads):
@@ -416,6 +446,17 @@ def main() -> None:
                 uncertainty_std.pow(2),
                 target_mask,
             )
+            for name, values in (
+                ("predictive_latent_variance", latent_variance),
+                ("predictive_decoder_variance", decoder_variance),
+                ("predictive_total_variance", total_variance),
+            ):
+                _accumulate_frame_metric(
+                    metric_sums[name],
+                    metric_counts[name],
+                    values,
+                    target_mask,
+                )
             for k in range(n_leads):
                 valid = target_mask[:, k]
                 x = uncertainty_std[:, k][valid].double()
@@ -465,6 +506,7 @@ def main() -> None:
         "checkpoint": str(checkpoint_path),
         "split": args.split,
         "n_windows": n_windows,
+        "seed": seed,
         "mc_samples": mc_samples,
         "batch_size": batch_size,
         "amp": use_amp,
@@ -503,6 +545,21 @@ def main() -> None:
                 metric_sums["predictive_variance"],
                 metric_counts["predictive_variance"],
             ),
+            "predictive_variance_decomposition": {
+                "definition": "Var_s(component_mean) + mean_s(component_variance)",
+                "latent": _finalize_frame_metric(
+                    metric_sums["predictive_latent_variance"],
+                    metric_counts["predictive_latent_variance"],
+                ),
+                "decoder": _finalize_frame_metric(
+                    metric_sums["predictive_decoder_variance"],
+                    metric_counts["predictive_decoder_variance"],
+                ),
+                "total": _finalize_frame_metric(
+                    metric_sums["predictive_total_variance"],
+                    metric_counts["predictive_total_variance"],
+                ),
+            },
             "coverage": {
                 f"{level:g}": _finalize_frame_metric(
                     coverage_sums[level], coverage_counts[level]
@@ -527,7 +584,8 @@ def main() -> None:
                 },
             },
             "energy_score": {
-                "p": 2.0,
+                "p": args.energy_score_p,
+                "max_pixels": args.energy_max_pixels,
                 "per_lead": [
                     None if energy_counts[k] <= 0
                     else energy_sums[k] / energy_counts[k]

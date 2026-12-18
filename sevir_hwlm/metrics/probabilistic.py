@@ -34,19 +34,26 @@ def energy_score_per_frame(
     samples: torch.Tensor,
     mask: torch.Tensor,
     *,
-    p: float = 2.0,
+    p: float = 1.0,
+    max_pixels: int | None = None,
 ) -> torch.Tensor:
     """Energy score of an ensemble for each batch/frame.
 
     Uses the standard proper score
     ``E||X-y||^p - 0.5 E||X-X'||^p`` with the sample estimator over
-    ``samples[0]``.  Only ``p=2`` is implemented; for p=2 the pairwise term is
-    computed from the sample mean without constructing an ``[S, S]`` distance
-    tensor.  Missing pixels are removed per frame; frames with no valid pixels
-    give NaN.
+    ``samples[0]``.  ``p=1`` uses the Euclidean L2 norm to the first power and
+    is the default/proper score; ``p=2`` is retained for comparison but its
+    sample estimator collapses to the squared error of the ensemble mean.
+    Missing pixels are removed per frame; frames with no valid pixels give NaN.
+
+    The pairwise term is computed through the sample Gram matrix, avoiding an
+    ``[S, S, N]`` tensor.  For very large fields, ``max_pixels`` deterministically
+    selects an evenly spaced subset of valid pixels to bound memory/time.
     """
-    if p != 2.0:
-        raise NotImplementedError("energy_score_per_frame currently supports p=2")
+    if p not in (1.0, 2.0):
+        raise NotImplementedError("energy_score_per_frame supports p=1 and p=2")
+    if max_pixels is not None and max_pixels <= 0:
+        raise ValueError("max_pixels must be positive")
     if samples.ndim != target.ndim + 1 or samples.shape[1:] != target.shape:
         raise ValueError("samples must be [S, *target.shape]")
     if mask.shape != target.shape:
@@ -62,10 +69,30 @@ def energy_score_per_frame(
                 continue
             y = target[b, t].reshape(-1)[flat_mask].float()
             x = samples[:, b, t].reshape(samples.shape[0], -1)[:, flat_mask].float()
-            first = (x - y.unsqueeze(0)).pow(2).sum(dim=1).mean()
-            mean_x = x.mean(dim=0)
-            variance = x.pow(2).sum(dim=1).mean() - mean_x.pow(2).sum()
-            scores[b, t] = first - variance
+            if max_pixels is not None and x.shape[1] > max_pixels:
+                index = torch.arange(
+                    max_pixels, device=x.device
+                ) * x.shape[1] // max_pixels
+                x = x[:, index]
+                y = y[index]
+            squared = (x - y.unsqueeze(0)).pow(2).sum(dim=1)
+            if p == 2.0:
+                first = squared.mean()
+                x_norm2 = x.pow(2).sum(dim=1)
+                pairwise = (
+                    x_norm2[:, None]
+                    + x_norm2[None, :]
+                    - 2.0 * (x @ x.T)
+                ).clamp_min(0.0).mean()
+            else:
+                first = squared.sqrt().mean()
+                x_norm2 = x.pow(2).sum(dim=1)
+                pairwise = (
+                    x_norm2[:, None]
+                    + x_norm2[None, :]
+                    - 2.0 * (x @ x.T)
+                ).clamp_min(0.0).sqrt().mean()
+            scores[b, t] = first - 0.5 * pairwise
     return scores
 
 
@@ -139,6 +166,34 @@ def mixture_gaussian_nll(
         + (target.unsqueeze(0) - means).pow(2) * torch.exp(-logvars)
     )
     return -torch.logsumexp(-component_nlls, dim=0) + math.log(float(n))
+
+
+def mixture_variance_decomposition(
+    component_means: torch.Tensor,
+    component_logvars: torch.Tensor,
+) -> dict[str, torch.Tensor]:
+    """Decompose mixture variance into latent and decoder components.
+
+    For an equal-weight mixture over stochastic latent rollouts,
+    ``Var(X) = Var_s(E[X | s]) + E_s[Var(X | s)]``.  The first term is the
+    variance of the component means (latent-induced); the second is the mean
+    of the Gaussian decoder variances (decoder conditional).
+    """
+    if component_means.shape != component_logvars.shape:
+        raise ValueError("component means and logvars must have matching shapes")
+    if component_means.shape[0] <= 0:
+        raise ValueError("mixture must contain at least one component")
+    means = component_means.float()
+    logvars = clamp_logvar(component_logvars.float())
+    mixture_mean = means.mean(dim=0)
+    latent_variance = means.var(dim=0, unbiased=False)
+    decoder_variance = torch.exp(logvars).mean(dim=0)
+    return {
+        "mixture_mean": mixture_mean,
+        "latent_variance": latent_variance,
+        "decoder_variance": decoder_variance,
+        "total_variance": latent_variance + decoder_variance,
+    }
 
 
 def ensemble_coverage_membership(

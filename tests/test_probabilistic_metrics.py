@@ -10,6 +10,7 @@ from sevir_hwlm.metrics.probabilistic import (
     ensemble_crps,
     gaussian_crps,
     mixture_gaussian_nll,
+    mixture_variance_decomposition,
     pearson_from_sums,
     variogram_score,
 )
@@ -39,22 +40,65 @@ def test_energy_score_per_frame() -> None:
     mask = torch.ones_like(target, dtype=torch.bool)
     equal = target.unsqueeze(0)
     assert torch.isclose(
-        energy_score_per_frame(target, equal, mask), torch.zeros(1, 1)
+        energy_score_per_frame(target, equal, mask, p=2.0), torch.zeros(1, 1)
     )
     constant = torch.zeros_like(equal)
-    es = energy_score_per_frame(target, constant, mask)
+    es = energy_score_per_frame(target, constant, mask, p=2.0)
     # E||c-y||^2 = 1, variance term is zero.
     assert torch.isclose(es, torch.tensor([[1.0]]))
     samples = torch.stack(
         [torch.zeros_like(target), torch.ones_like(target)], dim=0
     )
-    es2 = energy_score_per_frame(target, samples, mask)
+    es2 = energy_score_per_frame(target, samples, mask, p=2.0)
     # First term 1; sample variance of the two fields = 0.5.
     assert torch.isclose(es2, torch.tensor([[0.5]]))
     mask[0, 0, 0] = False
-    es3 = energy_score_per_frame(target, samples, mask)
+    es3 = energy_score_per_frame(target, samples, mask, p=2.0)
     # Remaining pixel is target=1, samples 0/1: MSE term 0.5, variance term 0.25.
     assert torch.isclose(es3, torch.tensor([[0.25]]))
+
+
+def test_energy_score_p1_discriminates_ensemble_joint_distribution() -> None:
+    target = torch.zeros(1, 1, 2)
+    mask = torch.ones_like(target, dtype=torch.bool)
+    ensemble_a = torch.tensor([[[[1.0, 0.0]]], [[[-1.0, 0.0]]]])
+    ensemble_b = torch.tensor([[[[1.0, 1.0]]], [[[-1.0, -1.0]]]])
+    score_a = energy_score_per_frame(target, ensemble_a, mask, p=1.0)
+    score_b = energy_score_per_frame(target, ensemble_b, mask, p=1.0)
+    # Both ensembles have zero mean, but different joint spatial distributions.
+    assert torch.isclose(score_a, torch.tensor([[0.5]]))
+    assert torch.isclose(score_b, torch.tensor([[2.0**0.5 / 2.0]]))
+    assert not torch.isclose(score_a, score_b)
+    # p=2 degenerates to the squared error of the mean for both ensembles.
+    degenerate_a = energy_score_per_frame(target, ensemble_a, mask, p=2.0)
+    degenerate_b = energy_score_per_frame(target, ensemble_b, mask, p=2.0)
+    assert torch.isclose(degenerate_a, torch.zeros(1, 1))
+    assert torch.isclose(degenerate_b, torch.zeros(1, 1))
+
+
+def test_energy_score_p1_mask_and_downsampling() -> None:
+    target = torch.tensor([[[1.0, 999.0, 2.0, -999.0]]])
+    mask = torch.tensor([[[True, False, True, False]]])
+    samples = torch.tensor(
+        [[[[1.5, 0.0, 2.5, 0.0]]], [[[0.5, 0.0, 1.5, 0.0]]]]
+    )
+    full = energy_score_per_frame(target, samples, mask, p=1.0)
+    # Invalid pixels must not affect the score.
+    target_changed = target.clone()
+    target_changed[0, 0, 1] = -5.0
+    target_changed[0, 0, 3] = 5.0
+    samples_changed = samples.clone()
+    samples_changed[:, :, :, 1] = 7.0
+    samples_changed[:, :, :, 3] = -7.0
+    full_changed = energy_score_per_frame(
+        target_changed, samples_changed, mask, p=1.0
+    )
+    assert torch.isclose(full, full_changed)
+    one_pixel = energy_score_per_frame(
+        target, samples, mask, p=1.0, max_pixels=1
+    )
+    assert torch.isfinite(one_pixel).all()
+    assert torch.isclose(one_pixel, torch.tensor([[0.25]]))
 
 
 def test_ensemble_crps_single_and_small_ensemble() -> None:
@@ -77,6 +121,18 @@ def test_mixture_gaussian_nll_matches_single_component() -> None:
     single = mixture_gaussian_nll(target, means[:1], logvars[:1])
     assert torch.isclose(single, torch.tensor([0.5]))
     assert torch.isfinite(nll).all()
+
+
+def test_mixture_variance_decomposition() -> None:
+    means = torch.tensor([[[[0.0, 0.0]]], [[[2.0, 4.0]]]])
+    logvars = torch.zeros_like(means)
+    out = mixture_variance_decomposition(means, logvars)
+    # Component means are 0 and 2 (first pixel), 0 and 4 (second pixel);
+    # decoder variance is 1 everywhere.
+    assert torch.allclose(out["mixture_mean"], torch.tensor([[[1.0, 2.0]]]))
+    assert torch.allclose(out["latent_variance"], torch.tensor([[[1.0, 4.0]]]))
+    assert torch.allclose(out["decoder_variance"], torch.tensor([[[1.0, 1.0]]]))
+    assert torch.allclose(out["total_variance"], torch.tensor([[[2.0, 5.0]]]))
 
 
 def test_ensemble_coverage_membership() -> None:

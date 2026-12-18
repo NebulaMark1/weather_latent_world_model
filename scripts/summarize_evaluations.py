@@ -60,6 +60,9 @@ def _load_one(path: Path) -> dict[str, Any] | None:
         crps = probabilistic.get("crps", {})
         coverage = probabilistic.get("coverage", {})
         variogram = probabilistic.get("variogram", {}).get("score", {})
+        decomposition = probabilistic.get(
+            "predictive_variance_decomposition", {}
+        )
         row.update(
             {
                 "mse": metrics.get("mse"),
@@ -70,9 +73,19 @@ def _load_one(path: Path) -> dict[str, Any] | None:
                 "crps_gaussian_mean": _overall(crps.get("gaussian_mean")),
                 "variogram": variogram.get("overall"),
                 "energy_score": probabilistic.get("energy_score", {}).get("overall"),
+                "energy_score_p": probabilistic.get("energy_score", {}).get("p"),
                 "predictive_std": _overall(probabilistic.get("predictive_std")),
                 "predictive_variance": _overall(
                     probabilistic.get("predictive_variance")
+                ),
+                "predictive_latent_variance": _overall(
+                    decomposition.get("latent")
+                ),
+                "predictive_decoder_variance": _overall(
+                    decomposition.get("decoder")
+                ),
+                "predictive_total_variance": _overall(
+                    decomposition.get("total")
                 ),
                 "pearson_uncertainty_error": probabilistic.get(
                     "uncertainty_error", {}
@@ -167,8 +180,12 @@ def main() -> None:
         "crps_gaussian_mean",
         "variogram",
         "energy_score",
+        "energy_score_p",
         "predictive_std",
         "predictive_variance",
+        "predictive_latent_variance",
+        "predictive_decoder_variance",
+        "predictive_total_variance",
         "pearson_uncertainty_error",
     ]
     coverage_columns = sorted(

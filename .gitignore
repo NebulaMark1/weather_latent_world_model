@@ -8,7 +8,7 @@ __pycache__/
 venv/
 
 # Data and large artifacts (never commit raw SEVIR or checkpoints)
-data/
+/data/
 outputs/
 checkpoints/
 logs/

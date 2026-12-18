@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import torch
@@ -8,6 +9,13 @@ from torch import nn
 
 import sevir_hwlm.trainers.trainer as trainer_module
 from sevir_hwlm.config import load_config
+from sevir_hwlm.losses.masked import (
+    average_valid_frames,
+    masked_mae,
+    masked_mse,
+    per_frame_masked_mean,
+)
+from sevir_hwlm.metrics.probabilistic import mixture_gaussian_nll
 from sevir_hwlm.trainers.trainer import WorldModelTrainer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +95,21 @@ class TinyGaussianModel(TinyModel):
         out["kl_local"] = kl.mean(dim=1)
         if self.on_forward is not None:
             self.on_forward()
+        return out
+
+
+class AlternatingGaussianModel(TinyGaussianModel):
+    """Test model with two distinct component means per validation batch."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+
+    def forward(self, *args, **kwargs):
+        out = super().forward(*args, **kwargs)
+        offset = float(self.calls % 2)
+        self.calls += 1
+        out["pred_mean"] = out["pred_mean"] + offset
         return out
 
 
@@ -220,6 +243,59 @@ def test_local_gaussian_trainer_smoke(tmp_path, monkeypatch) -> None:
     assert "val_forecast_nll" in line
     assert "val_forecast_mse" in line
     assert "val_forecast_mae" in line
+
+
+def test_validation_mixture_metrics_and_rng_isolation(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        trainer_module,
+        "create_dataset",
+        lambda config, split, **kwargs: TinyDataset(),
+    )
+    model = AlternatingGaussianModel()
+    monkeypatch.setattr(
+        trainer_module,
+        "build_world_model",
+        lambda config: model,
+    )
+    cfg = _config(tmp_path, "local_rssm.yaml")
+    cfg["training"]["val_mc_samples"] = 2
+    trainer = WorldModelTrainer(cfg, tmp_path / "run_mc_val", device="cpu")
+
+    torch.manual_seed(1234)
+    rng_before = torch.get_rng_state().clone()
+    val = trainer.validate()
+    rng_after = torch.get_rng_state()
+    assert torch.equal(rng_before, rng_after)
+    # 4 validation batches x 2 complete stochastic rollouts.
+    assert model.calls == 8
+
+    dataset = TinyDataset()
+    target = dataset.targets.permute(0, 2, 1, 3, 4).float()
+    mask = dataset.tmasks.permute(0, 2, 1, 3, 4)
+    base = torch.sigmoid(dataset.inputs[:, :, -1:]).permute(
+        0, 2, 1, 3, 4
+    ).expand(8, 12, 1, 8, 8)
+    mixture_mean = base + 0.5
+    expected_mse = masked_mse(mixture_mean, target, mask).item()
+    expected_mae = masked_mae(mixture_mean, target, mask).item()
+    component_means = torch.stack([base, base + 1.0], dim=0)
+    component_logvars = torch.zeros_like(component_means)
+    mixture_nll = mixture_gaussian_nll(
+        target, component_means, component_logvars
+    )
+    nll_frame, nll_valid = per_frame_masked_mean(mixture_nll, mask)
+    expected_nll = average_valid_frames(nll_frame, nll_valid).item()
+
+    assert abs(val["forecast_mse"] - expected_mse) < 1e-6
+    assert abs(val["forecast_mae"] - expected_mae) < 1e-6
+    assert abs(val["forecast_nll"] - expected_nll) < 1e-6
+    assert math.isfinite(val["forecast_crps"])
+    # Var_s(component means) = 0.25; mean decoder variance = 1.
+    assert abs(val["forecast_latent_variance"] - 0.25) < 1e-6
+    assert abs(val["forecast_decoder_variance"] - 1.0) < 1e-6
+    assert abs(val["forecast_total_variance"] - 1.25) < 1e-6
 
 
 def test_local_trainer_init_from_checkpoint(tmp_path, monkeypatch) -> None:

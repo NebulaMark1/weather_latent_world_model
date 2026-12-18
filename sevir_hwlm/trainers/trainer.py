@@ -21,7 +21,15 @@ from torch.utils.data import DataLoader, Sampler
 from ..config import save_config
 from ..data.datamodule import collate_batch, create_dataset
 from ..losses.gaussian_nll import masked_gaussian_nll
-from ..losses.masked import forecast_deterministic_loss, masked_mae, masked_mse
+from ..losses.masked import (
+    average_valid_frames,
+    forecast_deterministic_loss,
+    masked_mae,
+    masked_mse,
+    per_frame_masked_mean,
+)
+from ..metrics.probabilistic import ensemble_crps
+from ..models.gaussian import clamp_logvar
 from ..models.world_model import build_world_model, load_stage_a_weights
 from .checkpoint import (
     atomic_torch_save,
@@ -141,6 +149,12 @@ class WorldModelTrainer:
         self.kl_warmup_epochs = int(self.training.get("kl_warmup_epochs", 0))
         self.kl_free_nats = float(self.training.get("kl_free_nats", 0.0))
         self.kl_reduction = str(self.training.get("kl_reduction", "mean"))
+        self.val_mc_samples = int(self.training.get("val_mc_samples", 1))
+        if self.val_mc_samples <= 0:
+            raise ValueError("training.val_mc_samples must be positive")
+        self.validation_seed = int(
+            self.training.get("validation_seed", self.seed + 100003)
+        )
 
         self._set_seed()
 
@@ -540,7 +554,7 @@ class WorldModelTrainer:
 
     # --------------------------------------------------------------- loops
     @torch.no_grad()
-    def validate(self) -> dict[str, float]:
+    def _validate_deterministic(self) -> dict[str, float]:
         self.model.eval()
         sums: dict[str, float] = {}
         n_samples = 0
@@ -557,6 +571,140 @@ class WorldModelTrainer:
             n_samples += bs
         self.model.train()
         return {key: value / max(n_samples, 1) for key, value in sums.items()}
+
+    @torch.no_grad()
+    def _validate_probabilistic(self) -> dict[str, float]:
+        """Validate with multiple complete stochastic rollouts.
+
+        The predictive mixture mean is the mean of component means, mixture
+        NLL is computed with logsumexp, and CRPS is the pooled ensemble CRPS
+        over sampled decoder fields.  Validation uses a fixed seed without
+        consuming the training RNG state.
+        """
+        rng_state = capture_rng_state()
+        self.model.eval()
+        sums: dict[str, float] = {}
+        n_samples = 0
+        try:
+            random.seed(self.validation_seed)
+            np.random.seed(self.validation_seed)
+            torch.manual_seed(self.validation_seed)
+            if torch.cuda.is_available():
+                torch.cuda.manual_seed_all(self.validation_seed)
+            for batch in self.val_loader:
+                batch = self._to_device(batch)
+                target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
+                target_mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4)
+                mean_sum = torch.zeros_like(target)
+                mean_sq_sum = torch.zeros_like(target)
+                decoder_var_sum = torch.zeros_like(target)
+                logsumexp = None
+                field_samples = torch.empty(
+                    (self.val_mc_samples, *target.shape),
+                    device=self.device,
+                    dtype=torch.float32,
+                )
+                kl_sums: dict[str, float] = {}
+                for sample in range(self.val_mc_samples):
+                    with self._autocast():
+                        out = self.model(
+                            **self._model_inputs(batch), reconstruct=False
+                        )
+                    pred_mean = out["pred_mean"].float()
+                    pred_logvar = clamp_logvar(out["pred_logvar"].float())
+                    mean_sum += pred_mean
+                    mean_sq_sum += pred_mean.pow(2)
+                    decoder_var_sum += torch.exp(pred_logvar)
+                    component_nll = 0.5 * (
+                        pred_logvar
+                        + (target - pred_mean).pow(2) * torch.exp(-pred_logvar)
+                    )
+                    logsumexp = (
+                        -component_nll
+                        if logsumexp is None
+                        else torch.logaddexp(logsumexp, -component_nll)
+                    )
+                    field_samples[sample] = pred_mean + torch.exp(
+                        0.5 * pred_logvar
+                    ) * torch.randn_like(pred_mean)
+                    terms = self._loss_terms(
+                        out, batch, include_recon=False, kl_beta=0.0
+                    )
+                    for key, value in terms.items():
+                        if key.startswith("kl_"):
+                            kl_sums[key] = kl_sums.get(key, 0.0) + float(
+                                value.item()
+                            )
+                mixture_mean = mean_sum / float(self.val_mc_samples)
+                mixture_nll = -logsumexp + math.log(float(self.val_mc_samples))
+                crps = ensemble_crps(target, field_samples)
+                latent_variance = (
+                    mean_sq_sum / float(self.val_mc_samples)
+                    - mixture_mean.pow(2)
+                ).clamp_min(0.0)
+                decoder_variance = decoder_var_sum / float(self.val_mc_samples)
+                total_variance = latent_variance + decoder_variance
+                nll_frame, nll_valid = per_frame_masked_mean(
+                    mixture_nll, target_mask
+                )
+                crps_frame, crps_valid = per_frame_masked_mean(
+                    crps, target_mask
+                )
+                latent_frame, latent_valid = per_frame_masked_mean(
+                    latent_variance, target_mask
+                )
+                decoder_frame, decoder_valid = per_frame_masked_mean(
+                    decoder_variance, target_mask
+                )
+                total_frame, total_valid = per_frame_masked_mean(
+                    total_variance, target_mask
+                )
+                batch_terms = {
+                    "forecast_nll": average_valid_frames(
+                        nll_frame, nll_valid
+                    ),
+                    "forecast_crps": average_valid_frames(
+                        crps_frame, crps_valid
+                    ),
+                    "forecast_mse": masked_mse(
+                        mixture_mean, target, target_mask
+                    ),
+                    "forecast_mae": masked_mae(
+                        mixture_mean, target, target_mask
+                    ),
+                    "forecast_latent_variance": average_valid_frames(
+                        latent_frame, latent_valid
+                    ),
+                    "forecast_decoder_variance": average_valid_frames(
+                        decoder_frame, decoder_valid
+                    ),
+                    "forecast_total_variance": average_valid_frames(
+                        total_frame, total_valid
+                    ),
+                }
+                batch_terms["forecast_total"] = batch_terms["forecast_nll"]
+                batch_terms.update(
+                    {
+                        key: value / float(self.val_mc_samples)
+                        for key, value in kl_sums.items()
+                    }
+                )
+                bs = int(target.shape[0])
+                for key, value in batch_terms.items():
+                    if torch.is_tensor(value):
+                        value = float(value.item())
+                    sums[key] = sums.get(key, 0.0) + float(value) * bs
+                n_samples += bs
+        finally:
+            restore_rng_state(rng_state)
+            self.model.train()
+        return {key: value / max(n_samples, 1) for key, value in sums.items()}
+
+    @torch.no_grad()
+    def validate(self) -> dict[str, float]:
+        if bool(self.model_cfg.get("use_local_gaussian", False)):
+            return self._validate_probabilistic()
+        return self._validate_deterministic()
 
     def _append_metrics(self, record: Mapping[str, Any]) -> None:
         with open(self.metrics_path, "a", encoding="utf-8") as f:
