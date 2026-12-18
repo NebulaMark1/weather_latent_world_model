@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import math
+
+import torch
+
+from sevir_hwlm.metrics.probabilistic import (
+    ensemble_coverage_membership,
+    ensemble_crps,
+    gaussian_crps,
+    mixture_gaussian_nll,
+    variogram_score,
+)
+
+
+def test_gaussian_crps_known_values() -> None:
+    target = torch.tensor([0.0, 1.0, 1.0])
+    mean = torch.zeros(3)
+    logvar = torch.tensor([0.0, -20.0, 0.0])
+    crps = gaussian_crps(target, mean, logvar)
+    expected_at_zero = 2.0 / math.sqrt(2.0 * math.pi) - 1.0 / math.sqrt(math.pi)
+    assert torch.isclose(crps[0], torch.tensor(expected_at_zero), atol=1e-6)
+    assert abs(crps[1].item() - 1.0) < 1e-2
+    assert crps[2].item() > 0
+    assert torch.isfinite(crps).all()
+
+
+def test_ensemble_crps_single_and_small_ensemble() -> None:
+    target = torch.tensor([1.0])
+    assert torch.isclose(
+        ensemble_crps(target, torch.tensor([[0.0]])), torch.tensor([1.0])
+    )
+    two = ensemble_crps(target, torch.tensor([[0.0], [2.0]]))
+    assert torch.isclose(two, torch.tensor([0.5]))
+    three = ensemble_crps(target, torch.tensor([[0.0], [0.0], [2.0]]))
+    assert torch.isclose(three, torch.tensor([5.0 / 9.0]))
+
+
+def test_mixture_gaussian_nll_matches_single_component() -> None:
+    target = torch.tensor([1.0])
+    means = torch.tensor([[0.0], [0.0], [0.0]])
+    logvars = torch.zeros_like(means)
+    nll = mixture_gaussian_nll(target, means, logvars)
+    assert torch.isclose(nll, torch.tensor([0.5]))
+    single = mixture_gaussian_nll(target, means[:1], logvars[:1])
+    assert torch.isclose(single, torch.tensor([0.5]))
+    assert torch.isfinite(nll).all()
+
+
+def test_ensemble_coverage_membership() -> None:
+    samples = torch.tensor([[0.0], [1.0], [2.0], [3.0]])
+    inside = ensemble_coverage_membership(torch.tensor([1.5]), samples, 0.5)
+    outside = ensemble_coverage_membership(torch.tensor([3.5]), samples, 0.5)
+    assert inside.item() is True
+    assert outside.item() is False
+
+
+def test_variogram_score_basic_and_mask() -> None:
+    target = torch.tensor([[[0.0, 1.0], [2.0, 3.0]]])
+    pairs = torch.tensor([[0, 1], [2, 3]])
+    samples = target.unsqueeze(0).repeat(3, 1, 1, 1)
+    same = variogram_score(target, samples, pairs)
+    assert torch.isclose(same, torch.zeros_like(same), atol=1e-6)
+
+    zero_samples = torch.zeros_like(samples)
+    score = variogram_score(target, zero_samples, pairs)
+    # |0-1|^0.5 = 1, |2-3|^0.5 = 1; expected zero; sum of squares = 2.
+    assert torch.isclose(score, torch.tensor([2.0]))
+
+    mask = torch.ones_like(target, dtype=torch.bool)
+    mask[..., 0, 1] = False
+    masked = variogram_score(target, zero_samples, pairs, mask=mask)
+    assert torch.isclose(masked, torch.tensor([1.0]))
+
+
+def test_variogram_score_normalize_and_finite() -> None:
+    torch.manual_seed(0)
+    target = torch.randn(2, 3, 1, 4, 4)
+    samples = torch.randn(5, 2, 3, 1, 4, 4)
+    pairs = torch.tensor([[0, 1], [2, 5], [10, 15], [0, 15]])
+    score = variogram_score(target, samples, pairs, normalize=True)
+    assert score.shape == (2, 3, 1)
+    assert torch.isfinite(score).all()
+    assert (score >= 0).all()
