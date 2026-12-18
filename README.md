@@ -22,13 +22,15 @@ The staged compute/experiment plan is in
   windows, VIL/IR preprocessing, masked targets, synthetic tests, and real-data
   checks (IR069/IR107/VIL layout, missing-value conventions, catalog mapping,
   IR statistics, visualization) are complete.  The full 2018 VIL file has now
-  been downloaded and checked; the 2019 val block is downloading.
+  been downloaded and checked; the 2019 Jan-Jun IR069/IR107/VIL files are
+  downloaded and checked, and the official Stage A pilot manifest is built.
 - **Milestone 2 (deterministic baseline)**: model, masked losses, trainer with
   resumable checkpoints, and evaluation script are implemented.  A GPU
   feasibility test at 384x384, an end-to-end synthetic smoke run, a real
   16-window overfit test, and a one-epoch real-data debug training+eval run
   passed.  A 20-epoch real-data debug-split schedule pilot also completed;
-  the official pilot on the full split is pending the remaining data.
+  an internal 2018-val pilot completed, and the official Stage A pilot on the
+  2018-train/2019-val staged split has been launched (background job 1275).
 - **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
   and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
   weight initialization, and trainer support are implemented.  CPU tests pass,

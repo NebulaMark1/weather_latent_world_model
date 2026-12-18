@@ -64,16 +64,19 @@
 - M1：真实 IR069/IR107/VIL 的布局、缺失值、catalog mapping、IR stats 和
   dataset 读取均已检查；VIL 的完整 12.37 GB 文件已落盘并通过完整文件检查
   （1712 events、id/catalog 一致、uint8/0..254/255 missing）。下载队列已切换到
-  2019 Jan-Jun val block；IR069（729 events）和 IR107（728 events）文件已完整
-  下载并抽查通过，VIL 2019（6.15 GB）正在下载。
+  2019 Jan-Jun val/test block；IR069（729 events）、IR107（728 events）和
+  VIL（851 events）文件均已完整下载并检查通过；正式 pilot manifest 已生成
+  （train 537 / val 431 / test 181 events，3447 windows），train-only IR stats
+  已计算。
 - M2：真实 16 窗口 overfit 和一轮真实 debug split 训练→评估已完成（partial VIL，
   debug split，非正式结果）；另跑完 20-epoch debug-split 调度 pilot（完整
-  warmup+cosine、960 steps、无发散），Stage A 正式 pilot 仍待完整 VIL 和
-  2019 val 块。为利用等待时间，另建 2018 内部 train/val split（430/107 events，
+  warmup+cosine、960 steps、无发散）。为利用等待时间，另建 2018 内部
+  train/val split（430/107 events，
   train-only IR stats）并提交 background Stage A pilot（job 1266，2h），它不是
   正式 2019-val pilot。该内部 pilot 已完成 20 epochs（best epoch 20，
   val_total=0.03248、val MSE=0.00381、val MAE=0.02867）；随后在 321 个内部
   val windows 上评估得到 encoded MSE=244.41、MAE=7.239、CSI16=0.7539。
+  Stage A 正式 2019-val pilot 已提交 background job 1275（2h）。
 - 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
   （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
   正式 pilot 仍会按同一命令/输出目录监控。

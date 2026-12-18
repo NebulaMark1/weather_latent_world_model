@@ -428,3 +428,21 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   - 728 行 catalog、id 顺序和 file_index 一致；
   - 抽查 8 个事件，missing=0，数值范围约 -84.68..46.63 °C；
 - 2019 VIL 文件（6.15 GB）已开始下载；正式 pilot manifest 仍需该文件。
+
+## 2026-12-18：2019 val 数据完成与 official pilot 启动
+
+- 2019 Jan-Jun VIL 文件已完成（形状 `(851, 384, 384, 49)` uint8）并通过
+  `check_raw_file.py`：
+  - 851 行 catalog、id 顺序和 file_index 一致；
+  - 抽查 8 个事件 missing 率约 0.122，valid 值范围 0..254，catalog missing
+    统计与实测一致；
+- `scripts/prepare_official_pilot_data.py` 生成正式 staged manifest：
+  - train 537 events / 1611 windows（2018 Jan-Apr random block）；
+  - val 431 events / 1293 windows（2019 Jan-Jun storm block 的 val 部分）；
+  - test 181 events / 543 windows（同一 block 的 test 部分，pilot 未使用）；
+  - train-only IR stats：ir069 mean=-38.0361/std=11.3178，ir107
+    mean=-20.1910/std=23.1612；
+- 已提交 Stage A 正式 pilot：background job **1275**，2h，配置
+  `configs/pilot_stage_a.yaml`，manifest
+  `/data4/liaozheyu/data/sevir/manifests/dev_official_pilot`，日志
+  `outputs/slurm/slurm-1275.out`。

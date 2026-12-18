@@ -101,4 +101,4 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
 - 已准备 `configs/pilot_stage_c.yaml`：staged 2018-train/2019-val hierarchical
   pilot, 20 epochs、max_val_windows 256、early stopping 6；需用 `--init-from`
   加载 Stage B shared checkpoint。
-- 2019 val block 下载和 Stage A official pilot（完整 2018 VIL 文件已验收）。
+- 2019 val block 已下载验收，Stage A official pilot 已提交 background job 1275。
