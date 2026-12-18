@@ -90,6 +90,47 @@ class TinyGaussianModel(TinyModel):
         return out
 
 
+class TinyHierarchicalModel(TinyGaussianModel):
+    def forward(
+        self,
+        vil,
+        ir069=None,
+        ir107=None,
+        target=None,
+        reconstruct=None,
+    ):
+        b, c, t, h, w = vil.shape
+        base = torch.sigmoid(vil[:, :, -1:]) + self.bias
+        pred_mean = base.permute(0, 2, 1, 3, 4).expand(b, 12, c, h, w)
+        out = {
+            "pred_mean": pred_mean,
+            "pred_logvar": torch.zeros_like(pred_mean),
+        }
+        if reconstruct is not False:
+            recon = torch.sigmoid(vil.permute(0, 2, 1, 3, 4)) + self.bias
+            out["recon_mean"] = recon
+            out["recon_logvar"] = torch.zeros_like(recon)
+        kl_global = torch.full((b, t), 0.05)
+        kl_local = torch.full((b, t), 1.0)
+        kl_total = kl_global + kl_local
+        out.update(
+            {
+                "kl_global_per_step": kl_global,
+                "kl_local_per_step": kl_local,
+                "kl_total_per_step": kl_total,
+                "kl_global_per_dim": kl_global / 8.0,
+                "kl_local_per_dim": kl_local / 100.0,
+                "kl_total_per_dim": kl_total / 108.0,
+                "kl_global": kl_global.mean(dim=1),
+                "kl_local": kl_local.mean(dim=1),
+                "kl_total": kl_total.mean(dim=1),
+            }
+        )
+        if self.on_forward is not None:
+            self.on_forward()
+        return out
+
+
 def _config(tmp_path: Path, config_name: str = "deterministic.yaml") -> dict:
     cfg = load_config(ROOT / "configs" / config_name)
     cfg["data"]["input_modalities"] = ["vil"]
@@ -208,3 +249,27 @@ def test_local_trainer_init_from_checkpoint(tmp_path, monkeypatch) -> None:
     assert trainer.train() == "complete"
     meta = json.loads((out_dir / "run_meta.json").read_text())
     assert meta["init_from"] == str(init_path.resolve())
+
+
+def test_hierarchical_trainer_smoke(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        trainer_module,
+        "create_dataset",
+        lambda config, split, **kwargs: TinyDataset(),
+    )
+    monkeypatch.setattr(
+        trainer_module,
+        "build_world_model",
+        lambda config: TinyHierarchicalModel(),
+    )
+    cfg = _config(tmp_path, "hierarchical_rssm.yaml")
+    cfg["training"]["epochs"] = 1
+    out_dir = tmp_path / "run_hierarchical"
+    trainer = WorldModelTrainer(cfg, out_dir, device="cpu")
+    assert trainer.train() == "complete"
+    line = json.loads((out_dir / "metrics.jsonl").read_text().splitlines()[0])
+    assert line["epoch"] == 1
+    assert "val_kl_global" in line
+    assert "val_kl_local" in line
+    assert "val_kl_used" in line
+    assert "val_kl_total_per_dim" in line

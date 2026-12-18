@@ -46,6 +46,7 @@ def main() -> None:
     cfg = checkpoint["config"]
     model_cfg = cfg["model"]
     local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
+    use_global = bool(model_cfg.get("use_global_gaussian", False))
 
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -103,6 +104,7 @@ def main() -> None:
     nll_valid_frames = [0.0] * n_leads
     nll_total = 0.0
     nll_total_frames = 0.0
+    kl_sums: dict[str, float] = {}
     n_windows = 0
     t0 = time.time()
     with torch.no_grad():
@@ -134,6 +136,19 @@ def main() -> None:
                 valid_any = valid > 0
                 nll_total += float(per_frame[valid_any].sum().item())
                 nll_total_frames += float(valid_any.sum().item())
+                for key in (
+                    "kl_global",
+                    "kl_local",
+                    "kl_total",
+                    "kl_global_per_dim",
+                    "kl_local_per_dim",
+                    "kl_total_per_dim",
+                ):
+                    if key in out:
+                        kl_sums[key] = (
+                            kl_sums.get(key, 0.0)
+                            + float(out[key].mean().item()) * int(pred.shape[0])
+                        )
             stats = masked_regression_sums(pred, target, mask, scale=254.0)
             for k in range(n_leads):
                 squared[k] += float(stats["squared_error"][k].item())
@@ -158,7 +173,13 @@ def main() -> None:
         "split": args.split,
         "n_windows": n_windows,
         "amp": use_amp,
-        "model_type": "local_gaussian" if local_gaussian else "deterministic",
+        "model_type": (
+            "hierarchical_gaussian"
+            if use_global
+            else "local_gaussian"
+            if local_gaussian
+            else "deterministic"
+        ),
         "metrics": metrics,
         "threshold_metrics": threshold_metrics,
         "elapsed_sec": time.time() - t0,
@@ -172,6 +193,10 @@ def main() -> None:
                 for k in range(n_leads)
             ],
             "overall": nll_total / max(nll_total_frames, 1.0),
+        }
+    if kl_sums:
+        record["kl"] = {
+            key: value / max(n_windows, 1) for key, value in kl_sums.items()
         }
     out_path = Path(
         args.out or checkpoint_path.parent / f"eval_{args.split}.json"

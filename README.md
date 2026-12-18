@@ -33,9 +33,13 @@ The staged compute/experiment plan is in
   weight initialization, and trainer support are implemented.  CPU tests pass,
   and a synthetic smoke plus a real partial-VIL debug-split epoch passed.  The
   official local-Gaussian training run is pending the remaining data.
-- Milestones 4-5 (Hierarchical Gaussian RSSM and full probabilistic evaluation)
-  are not implemented yet; the M3 design/status note is
-  [docs/M3_PLAN.md](docs/M3_PLAN.md).
+- **Milestone 4 (Hierarchical Gaussian RSSM)**: K=8 global factor, global
+  prior/posterior, prior/posterior loading networks, analytic hierarchical KL,
+  trainer and evaluator support are implemented.  Synthetic and real
+  partial-VIL debug smokes passed; formal training is pending the complete
+  data.  See [docs/M4_PLAN.md](docs/M4_PLAN.md).
+- Milestone 5 (full probabilistic evaluation and ablation experiments) is not
+  implemented yet.
 
 ## Environment
 
@@ -236,6 +240,22 @@ sum reduction remains configurable and both scales are logged.  The evaluator
 now supports local Gaussian checkpoints and reports masked Gaussian NLL
 (normalized VIL scale) in addition to MSE/MAE and threshold metrics.  Formal
 local-Gaussian results remain pending the full staged data and Stage A pilot.
+
+## Hierarchical Gaussian (Milestone 4)
+
+The hierarchical RSSM adds a K=8 diagonal Gaussian global factor.  Global
+prior/posterior MLPs consume pooled deterministic state and (for the
+posterior) observation features; separate prior/posterior loading networks
+produce `[B, C, H, W, K]` loadings for the local mean.  Local conditional
+logvar is kept independent of `g` so the expected local KL stays analytic; the
+total hierarchical KL is `KL(q(g)||p(g)) + E_q(g)[KL(q(z|g)||p(z|g))]` and is
+normalized per D+K latent dimension for training.  Checkpoints can be
+initialized from Stage A or Local Gaussian weights with `--init-from`.
+
+The evaluator reports masked NLL plus global/local/total KL for hierarchical
+checkpoints.  On RTX 5090, the full 384x384 model runs at batch 4 (AMP) in
+about 0.396 s/step with peak allocated memory near 24.95 GB.  Formal M4
+training and loading-map/covariance diagnostics remain pending.
 
 ## Tests
 

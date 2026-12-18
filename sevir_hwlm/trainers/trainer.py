@@ -226,13 +226,14 @@ class WorldModelTrainer:
 
     # --------------------------------------------------------------- setup
     def _validate_supported_config(self) -> None:
-        if self.model_cfg.get("use_global_gaussian", False):
-            raise NotImplementedError(
-                "Hierarchical Gaussian RSSM is Milestone 4 and is not implemented yet"
-            )
         if self.model_cfg.get("input_mask_channels", False):
             raise NotImplementedError("mask input channels are not implemented yet")
         local = bool(self.model_cfg.get("use_local_gaussian", False))
+        use_global = bool(self.model_cfg.get("use_global_gaussian", False))
+        if use_global and not local:
+            raise ValueError(
+                "hierarchical Gaussian requires use_local_gaussian: true"
+            )
         loss_mode = str(self.training.get("loss_mode", "mse_mae"))
         if self.training.get("kl_reduction", "mean") not in {"sum", "mean"}:
             raise ValueError("training.kl_reduction must be 'sum' or 'mean'")
@@ -489,7 +490,33 @@ class WorldModelTrainer:
             total = total + self.lambda_recon * recon_nll
             terms["recon_nll"] = recon_nll
             terms["recon_total"] = recon_nll
-        if "kl_local_per_step" in out:
+        if "kl_global_per_step" in out and "kl_total_per_step" in out:
+            kl_global_step = out["kl_global_per_step"]
+            kl_local_step = out["kl_local_per_step"]
+            kl_total_step = out["kl_total_per_step"]
+            kl_step = (
+                out["kl_total_per_dim"]
+                if self.kl_reduction == "mean"
+                else kl_total_step
+            )
+            kl_raw = kl_step.mean()
+            kl_used = (
+                torch.clamp(kl_step - self.kl_free_nats, min=0.0).mean()
+                if self.kl_free_nats > 0
+                else kl_raw
+            )
+            total = total + float(kl_beta) * kl_used
+            terms["kl_global"] = kl_global_step.mean()
+            terms["kl_local"] = kl_local_step.mean()
+            terms["kl_total"] = kl_total_step.mean()
+            if "kl_global_per_dim" in out:
+                terms["kl_global_per_dim"] = out["kl_global_per_dim"].mean()
+            if "kl_local_per_dim" in out:
+                terms["kl_local_per_dim"] = out["kl_local_per_dim"].mean()
+            if "kl_total_per_dim" in out:
+                terms["kl_total_per_dim"] = out["kl_total_per_dim"].mean()
+            terms["kl_used"] = kl_used
+        elif "kl_local_per_step" in out:
             kl_sum_step = out["kl_local_per_step"]
             kl_step = (
                 out["kl_local_per_dim"]
@@ -600,8 +627,8 @@ class WorldModelTrainer:
                         f"loss={loss.item():.5f} "
                         f"forecast={float(terms['forecast_total'].item()):.5f} "
                     )
-                    if "kl_local" in terms:
-                        message += f"kl={float(terms['kl_local'].item()):.5f} "
+                    if "kl_used" in terms:
+                        message += f"kl={float(terms['kl_used'].item()):.5f} "
                     message += (
                         f"grad={float(grad_norm):.3f} lr={lr:.2e} "
                         f"elapsed={now - last_log_time:.1f}s"
@@ -664,8 +691,8 @@ class WorldModelTrainer:
                 f"val_mae={val['forecast_mae']:.5f} "
                 f"best={self.best_metric:.5f}"
                 + (
-                    f" kl={val['kl_local']:.5f}"
-                    if "kl_local" in val
+                    f" kl={val['kl_used']:.5f}"
+                    if "kl_used" in val
                     else ""
                 )
                 + (" *" if improved else ""),

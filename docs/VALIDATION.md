@@ -183,3 +183,21 @@ Git）；通过规划中的 Test F，说明数据/mask/decoder/rollout 链路在
 因此先前一次性 shape test 的 2.6 s/step 不代表稳定吞吐，README/EXPERIMENT_PLAN/
 DECISIONS 中的 3.4 h/epoch、11 天等排期估计已修正为约 22–38 min/epoch（train）。
 全量数据真实 I/O 和 validation 成本仍需在完整 manifest 上实测。
+
+## 2026-12-18：Milestone 4 hierarchical Gaussian 实现与 smoke
+
+- 新增 global factor prior/posterior（GAP + MLP，K=8）、prior/posterior loading
+  networks（`[B,C,H,W,K]`）、hierarchical model 和 analytic hierarchical KL；
+  KL 分解和 local variance 特化见 `docs/M4_PLAN.md`。
+- 测试增至 50 个且全部通过：hierarchical KL 与 Monte Carlo 一致、q=p 时 KL≈0、
+  global/local loading 全模块梯度、采样 seed、imagine 不调用 encoder、
+  builder 与 Stage A 初始化。
+- hierarchical GPU benchmark（随机输入、384×384、AMP、含 KL/reconstruction）：
+  B=1 0.179 s/step / 6.40 GB；B=2 0.243 s/step / 12.62 GB；B=4 0.396 s/step /
+  24.95 GB；B=4 可运行。
+- 合成数据 hierarchical 1 epoch smoke 完成（loss/梯度有限）；真实 partial-VIL
+  debug split 1 epoch 从 local Gaussian debug checkpoint 初始化（32 个新 key）：
+  val NLL=-0.8567、val MSE=0.01374、val MAE=0.10297、val KL total per-dim=0.2863。
+- hierarchical evaluate.py 复算：NLL=-0.85670；global KL=0.1089、local KL
+  per-dim=0.28647、global KL per-dim=0.01361。loading map/global covariance
+  contribution 诊断尚未输出；这些仍是 debug 结果。

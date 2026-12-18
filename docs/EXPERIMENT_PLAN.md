@@ -11,7 +11,8 @@
   batch 4 峰值约 25.7 GB。单次 shape test 的 B=4 计时为 2.6 s/step，但后续预热后
   合成 benchmark 为 0.282 s/step（local Gaussian 0.334 s/step），真实 partial
   数据 overfit 约 0.48–0.51 s/step，
-  trainer 日志约 0.3–0.46 s/step；该单次 shape test 测量不代表稳定吞吐，不能用于排期。
+  trainer 日志约 0.3–0.46 s/step；hierarchical 模型 batch 4 的预热后 benchmark
+  为 0.396 s/step、peak 24.95 GB。该单次 shape test 测量不代表稳定吞吐，不能用于排期。
 - 完整 train split 有 19,038 个窗口：batch 4 下约 4,760 step/epoch，按实测
   0.28–0.48 s/step 约 22–38 min/epoch；完整 80 epoch 约 30–51 h train 时间，
   再加 validation。之前 11 天的估计已作废；全量数据 I/O 仍需实测，DDP 的必要性
@@ -70,3 +71,7 @@
   `M3_PLAN.md` 初稿约定的“官方 Stage A pilot”，但只做了 pipeline 验证，没有
   正式结果结论。local Gaussian 评估已接入 masked NLL；正式 local Gaussian
   训练、beta/epoch 定稿和概率评估仍待完成。
+- M4：global factor、loading generator、analytic hierarchical KL、hierarchical
+  trainer/evaluator 和初始化已实现；合成 smoke、真实 partial-VIL debug split
+  smoke、hierarchical KL Monte Carlo 测试通过。GPU batch 4 0.396 s/step /
+  24.95 GB；loading map/global covariance 诊断和正式 M3/M4 训练仍待完成。

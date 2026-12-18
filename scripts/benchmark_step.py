@@ -32,9 +32,10 @@ def main() -> None:
     if not torch.cuda.is_available():
         raise SystemExit("CUDA is required; run this inside a Slurm GPU allocation")
     cfg = load_config(args.config)
-    if cfg["model"].get("use_global_gaussian", False):
-        raise SystemExit("hierarchical Gaussian is not implemented yet")
     local_gaussian = bool(cfg["model"].get("use_local_gaussian", False))
+    use_global = bool(cfg["model"].get("use_global_gaussian", False))
+    if use_global and not local_gaussian:
+        raise SystemExit("global Gaussian requires local Gaussian")
     device = torch.device("cuda")
     model = build_world_model(cfg).to(device)
     model.train()
@@ -91,11 +92,18 @@ def main() -> None:
                     )["total"]
                     total = total + lambda_recon * recon
             if local_gaussian and "kl_local_per_step" in out:
-                kl_step = (
-                    out["kl_local_per_dim"]
-                    if kl_reduction == "mean"
-                    else out["kl_local_per_step"]
-                )
+                if "kl_global_per_step" in out:
+                    kl_step = (
+                        out["kl_total_per_dim"]
+                        if kl_reduction == "mean"
+                        else out["kl_total_per_step"]
+                    )
+                else:
+                    kl_step = (
+                        out["kl_local_per_dim"]
+                        if kl_reduction == "mean"
+                        else out["kl_local_per_step"]
+                    )
                 total = total + kl_beta * kl_step.mean()
         if use_amp:
             scaler.scale(total).backward()
@@ -121,7 +129,8 @@ def main() -> None:
         times.append(time.perf_counter() - start)
     peak = torch.cuda.max_memory_allocated() / 1e9
     print(
-        f"local={local_gaussian} batch={b} size={s} warmup={args.warmup} "
+        f"local={local_gaussian} global={use_global} batch={b} size={s} "
+        f"warmup={args.warmup} "
         f"repeats={args.repeats} avg={sum(times) / len(times):.3f}s "
         f"min={min(times):.3f}s max={max(times):.3f}s "
         f"peak_alloc={peak:.2f}GB last_loss={float(loss.item()):.5f}",

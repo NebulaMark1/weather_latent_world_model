@@ -71,7 +71,8 @@ L = L_forecast_NLL + beta * L_KL + lambda_recon * L_recon
 - 小批次 overfit 在 NLL+KL 下仍能降低 loss；
 - KL/beta 的数值在可见日志里，不能只打印 total loss。
 
-这些测试已实现并纳入 `pytest`（当前 41 个测试全部通过）。
+这些测试已实现并纳入 `pytest`（当前 50 个测试全部通过，含 M4 的 hierarchical
+KL/模型测试）。
 
 ## M3 当前状态
 
@@ -81,7 +82,7 @@ L = L_forecast_NLL + beta * L_KL + lambda_recon * L_recon
   diagonal KL 和 masked Gaussian NLL；
 - `LocalGaussianWorldModel`、builder、Stage A 共享权重加载、trainer 的 NLL+KL/
   warmup/free nats 支持与 `--init-from`；
-- 41 个 CPU 测试通过；
+- M3+M4 测试当前共 50 个通过；
 - 合成数据 local Gaussian 1 epoch smoke（mean reduction，稳定）和真实 debug split
   1 epoch（partial VIL，从 Stage A 初始化）通过。
 - real partial-VIL 16 windows、100 steps 的 NLL+KL overfit 通过（total loss
