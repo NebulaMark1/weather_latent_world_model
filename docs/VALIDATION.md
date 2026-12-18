@@ -372,3 +372,11 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   Score、coverage、threshold CSI/POD/SUCR/BIAS 和 KL。
 - 已用 debug pilots/ablations 的 eval JSON 生成 `outputs/eval_summary_debug.csv`
   和 `.md` 作为工具验证；正式结果表待正式 checkpoint。
+
+## 2026-12-18：training curve 工具
+
+- 新增 `scripts/plot_training_curves.py`：读取训练 `metrics.jsonl`，绘制
+  forecast loss、MSE、MAE 和 KL 的 train/val 曲线。
+- 已为 `debug-pilot20-v1`、`local-debug-pilot20-v1`、
+  `hier-debug-pilot20-v1` 生成曲线 PNG 并检查代码可运行；当前 61 个 pytest
+  通过。

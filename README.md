@@ -298,6 +298,13 @@ Collect multiple evaluation JSONs into one CSV/Markdown comparison table:
   --out-csv outputs/eval_summary.csv --out-md outputs/eval_summary.md
 ```
 
+Plot train/validation curves from a trainer `metrics.jsonl`:
+
+```bash
+~/venv/bin/python scripts/plot_training_curves.py outputs/run_a/metrics.jsonl \
+  --out outputs/run_a_training_curves.png
+```
+
 ## Tests
 
 ```bash
