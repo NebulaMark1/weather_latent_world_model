@@ -73,6 +73,8 @@ The staged compute/experiment plan is in
   implemented.  See
   [docs/M5_PLAN.md](docs/M5_PLAN.md).
 
+Consolidated current results and caveats: [docs/RESULTS.md](docs/RESULTS.md).
+
 ## Environment
 
 On the 252 server the project uses the existing environment:
