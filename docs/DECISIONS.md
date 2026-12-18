@@ -60,7 +60,7 @@
   keys，并返回 new/missing keys；`scripts/train.py --init-from` 只复用 encoder/fusion/
   ConvGRU/prior/posterior mean 主干/decoder 主干和 mean head，6 个 logvar head keys
   重新初始化。debug Stage A checkpoint 已实测。
-- 验证：当前 50 个 pytest；合成 local Gaussian smoke 和真实 partial-VIL debug split
+- 验证：当时 50 个 pytest（当前 61，见 docs/VALIDATION）；合成 local Gaussian smoke 和真实 partial-VIL debug split
   1 epoch（从 debug Stage A checkpoint 初始化）均通过。这些是 pipeline 验证，
   不是正式结果。
 
@@ -82,7 +82,7 @@
 - 未来 12 步只用 global/local prior 和 ConvGRU；每个未来步重新采样 g 和 z。
 - `scripts/train.py --init-from` 可加载 Stage A 或 Local Gaussian checkpoint；
   从 local debug checkpoint 初始化 hierarchical model 有 32 个新 key。
-- 验证：50 个 pytest（含 hierarchical KL Monte Carlo、global/local loading 梯度、
+- 验证：当时 50 个 pytest（当前 61，见 docs/VALIDATION；含 hierarchical KL Monte Carlo、global/local loading 梯度、
   imagine 不调用 encoder、builder/初始化）；GPU batch 4 稳态 0.396 s/step、
   peak 24.95 GB；合成与真实 partial-VIL debug smoke 通过。
 - 待完成：loading map/global covariance contribution 的完整诊断输出，以及正式
