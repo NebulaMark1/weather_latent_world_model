@@ -476,3 +476,26 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
     持续退化，正式 local 训练需要重新调整学习率/KL/正则策略。
 - Stage C hierarchical pilot 已在 debug job **1290** 启动（2h），从 Stage B
   best 初始化（32 个新 key），日志 `outputs/slurm/stage-c-official-debug.log`。
+
+## 2026-12-18：正式 Stage C hierarchical pilot 完成
+
+- Stage C（debug job 1290）从 Stage B best 初始化，在 epoch 7 因 6 个 epoch
+  无改善而 early stop；best epoch 1；
+  - best 256-window val NLL=-2.2335，val MSE=0.00803、MAE=0.04479；
+  - 全 1293 val windows 复算：NLL=-2.1037、MSE=535.56、MAE=11.578、
+    threshold-16 CSI=0.7069、POD=0.8943、SUCR=0.7714、BIAS=1.1594；
+  - global KL per dim=0.0052、local KL per dim=0.7233、total=0.7233。
+- Stage C 的 NLL/MSE 好于 Stage B（NLL=-2.0184、MSE=706.75），但仍差于
+  Stage A deterministic（MSE=507.09、CSI16=0.7472）；由于初始化方式和目标函数都
+  不同，这不是受控 A/B/C 比较。
+- 需要注意该 checkpoint 的 global KL 很小；global factor 是否塌缩、能否真正
+  贡献方差，需要结合 diagnostics 和正式训练进一步检查。
+- 对 Stage C best（epoch 1）做单窗口 uncertainty diagnostics：
+  - global prior var mean=1.0035、global posterior var=0.9871、future global
+    var=1.0041；
+  - global KL per dim=0.0052、posterior loading RMS=0.0423、global covariance
+    contribution mean=0.0193；
+  - local posterior var mean=0.5585；
+  即 global factor 几乎未从 prior 更新，global 分支贡献很小。由于该 checkpoint
+  在 epoch 1 就被选为 best（后续验证 NLL 持续退化），这一结果也受到 early stop
+  和初始化方式影响，需要正式训练与更充分的 KL/epoch 协议验证。

@@ -102,8 +102,9 @@
   24.95 GB；另完成 20-epoch hierarchical debug-split pilot（从 local debug
   checkpoint 初始化，global KL 活跃）及单窗口 uncertainty diagnostics 工具。
   完整 validation 诊断和正式 M3/M4 训练仍待完成。
-  Stage C hierarchical pilot 已在 debug job 1290 运行，从 Stage B best 初始化
-  （32 个新 key）。
+  Stage C hierarchical pilot 从 Stage B best 初始化（32 个新 key），在 epoch 7
+  early stop（best epoch 1；full-val NLL=-2.1037、MSE=535.56、CSI16=0.7069，
+  global KL per dim=0.0052）。
 - M5：Gaussian/ensemble CRPS、mixture Gaussian NLL、coverage、variogram 指标和
   MC evaluator 已实现；local/hierarchical debug checkpoint 的小规模 MC smoke 通过。
   完整 val/test 的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待

@@ -49,8 +49,10 @@ The staged compute/experiment plan is in
   pilot initialized from the local debug checkpoint completed; uncertainty
   diagnostics for local/global variance, loading norms and global covariance
   contributions are available.  Formal training is pending the complete data.
-  The staged Stage C hierarchical pilot is running as debug job 1290, initialized
-  from the Stage B best checkpoint.
+  The staged Stage C hierarchical pilot early-stopped at epoch 7 (best epoch 1):
+  full-val NLL=-2.1037, MSE=535.56, CSI16=0.7069, but global KL per dim is only
+  0.0052 at that checkpoint.  It remains worse than Stage A deterministic on
+  MSE/CSI and is not a controlled A/B/C comparison.
   See [docs/M4_PLAN.md](docs/M4_PLAN.md).
 - **Milestone 5 (probabilistic evaluation and ablations)**: Gaussian mixture NLL,
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte

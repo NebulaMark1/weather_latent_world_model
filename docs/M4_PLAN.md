@@ -97,10 +97,15 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
   loading 是否塌缩、预测误差—不确定性关系；当前已返回 global factor 样本和
   prior/posterior global params；现已增加单窗口 case-study diagnostic 脚本，
   但完整 validation 集诊断、误差—不确定性关系仍待完成。
+- Stage C staged pilot best（epoch 1）单窗口诊断：global prior var mean=1.0035、
+  posterior var=0.9871、global KL per dim=0.0052、loading RMS=0.0423、global
+  covariance contribution=0.0193（local posterior var=0.5585）——global factor
+  几乎停在 prior，global 分支在该 staged pilot 中未充分学习。
 - 正式 M3/M4 训练、beta/K/epoch 网格、正式 val/test 结果。
 - 已准备 `configs/pilot_stage_c.yaml`：staged 2018-train/2019-val hierarchical
   pilot, 20 epochs、max_val_windows 256、early stopping 6；需用 `--init-from`
   加载 Stage B shared checkpoint。
 - 2019 val block 已下载验收；Stage A official pilot 已完成（full-val MSE=507.09、
   CSI16=0.7472）；Stage B local pilot 已完成（early stop，best epoch 4，full-val
-  NLL=-2.0184）；Stage C hierarchical pilot 已在 debug job 1290 运行。
+  NLL=-2.0184）；Stage C hierarchical pilot 已完成（early stop，best epoch 1，
+  full-val NLL=-2.1037、MSE=535.56、CSI16=0.7069，global KL per dim=0.0052）。
