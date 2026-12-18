@@ -135,3 +135,15 @@ Git）；通过规划中的 Test F，说明数据/mask/decoder/rollout 链路在
   初始化，48 steps，batch 4）：KL per-dim 从 step 10 的 2.258 降到 step 40 的 0.898；
   val forecast NLL=-0.6721、val MSE=0.01450、val MAE=0.10077、val KL=0.38226；
   所有梯度/损失有限。这是 partial VIL + debug split 的 pipeline 验证，不是正式结果。
+
+## 2026-12-18：local Gaussian evaluate.py
+
+`scripts/evaluate.py` 已支持 local Gaussian checkpoint，并新增 masked Gaussian NLL
+（normalized VIL scale）。在真实 partial-VIL debug split 的 local checkpoint 上
+（60 val windows，AMP）输出：
+
+- NLL overall = -0.67204；各 lead 大约 -0.6707 到 -0.6731；
+- encoded scale MSE=936.02、MAE=25.60；与 trainer validation 的 NLL=-0.67206、
+  MSE=0.01450（×254²≈935.5）、MAE=0.10077（×254≈25.60）一致；
+- 记录里带 `model_type: local_gaussian`、`nll scale: normalized_vil`、
+  `mc_samples: 1`。多轨迹 mixture/CRPS/variogram 评估仍属于 M5。

@@ -207,6 +207,30 @@ optimizer step after cuDNN warm-up; batch 2 peaks at about 12.9 GB.  The full
 complete 80-epoch run on one GPU is a multi-day job.  Plan the experiment
 schedule accordingly (subset, shorter run, or multi-GPU support later).
 
+A prepared Stage A pilot config is `configs/pilot_stage_a.yaml` (20 epochs,
+256-window validation subset, early stopping patience 6).  It assumes the 2018
+train block and the 2019 Jan-Jun validation block are already on disk; build
+the combined dev manifest with `scripts/make_subset_manifest.py --present`
+first.
+
+## Local Gaussian (Milestone 3)
+
+The local Gaussian RSSM adds diagonal Gaussian prior/posterior means and
+variances, a `logvar_y` decoder head, analytic diagonal KL, and masked Gaussian
+NLL.  It can initialize shared Stage A weights with:
+
+```bash
+~/venv/bin/python scripts/train.py --config configs/local_rssm.yaml \
+  --manifest-dir ... --ir-stats-path ... --output-dir outputs/stage_b \
+  --init-from outputs/stage_a/best.pt
+```
+
+The default KL reduction is per-latent-dimension mean with `kl_beta_max=0.1`;
+sum reduction remains configurable and both scales are logged.  The evaluator
+now supports local Gaussian checkpoints and reports masked Gaussian NLL
+(normalized VIL scale) in addition to MSE/MAE and threshold metrics.  Formal
+local-Gaussian results remain pending the full staged data and Stage A pilot.
+
 ## Tests
 
 ```bash

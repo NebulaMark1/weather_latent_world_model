@@ -1,0 +1,10 @@
+extends: deterministic.yaml
+
+# Stage A pilot on the staged data blocks:
+# - train: 2018 Jan-Apr random-events block (~537 events / 1611 windows)
+# - val:   2019 Jan-Jun storm block (partial official val; max 256 windows
+#          per validation, fixed by the configured seed)
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6

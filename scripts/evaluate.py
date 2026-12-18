@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Evaluate a deterministic Stage A checkpoint on a split."""
+"""Evaluate a deterministic or local-Gaussian checkpoint on a split."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
+from sevir_hwlm.losses.gaussian_nll import gaussian_nll_per_frame  # noqa: E402
 from sevir_hwlm.metrics.deterministic import (  # noqa: E402
     finalize_regression_metrics,
     masked_regression_sums,
@@ -24,7 +25,7 @@ from sevir_hwlm.metrics.thresholds import (  # noqa: E402
     finalize_threshold_metrics,
     threshold_counts,
 )
-from sevir_hwlm.models.world_model import build_deterministic_model  # noqa: E402
+from sevir_hwlm.models.world_model import build_world_model  # noqa: E402
 from sevir_hwlm.trainers.checkpoint import load_torch_state  # noqa: E402
 
 
@@ -44,10 +45,7 @@ def main() -> None:
     checkpoint = load_torch_state(checkpoint_path)
     cfg = checkpoint["config"]
     model_cfg = cfg["model"]
-    if model_cfg.get("use_local_gaussian", False) or model_cfg.get(
-        "use_global_gaussian", False
-    ):
-        raise SystemExit("this evaluation script is for the deterministic Stage A model")
+    local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
 
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -61,6 +59,9 @@ def main() -> None:
         else training.get("num_workers", 4)
     )
     seed = int(cfg.get("seed", 0))
+    torch.manual_seed(seed)
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(seed)
 
     dataset = create_dataset(
         cfg, args.split, max_windows=args.max_windows, seed=seed
@@ -81,7 +82,7 @@ def main() -> None:
         **loader_kwargs,
     )
 
-    model = build_deterministic_model(cfg).to(device)
+    model = build_world_model(cfg).to(device)
     model.load_state_dict(checkpoint["model"])
     model.eval()
     input_modalities = tuple(
@@ -98,6 +99,10 @@ def main() -> None:
     th_hits = [[0.0] * n_leads for _ in thresholds]
     th_misses = [[0.0] * n_leads for _ in thresholds]
     th_false_alarms = [[0.0] * n_leads for _ in thresholds]
+    nll_per_lead = [0.0] * n_leads
+    nll_valid_frames = [0.0] * n_leads
+    nll_total = 0.0
+    nll_total_frames = 0.0
     n_windows = 0
     t0 = time.time()
     with torch.no_grad():
@@ -118,6 +123,17 @@ def main() -> None:
                 pred = out["pred_mean"].float()
             target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
             mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4)
+            if local_gaussian:
+                per_frame, valid = gaussian_nll_per_frame(
+                    pred, out["pred_logvar"].float(), target, mask
+                )
+                for k in range(n_leads):
+                    finite = valid[:, k] > 0
+                    nll_per_lead[k] += float(per_frame[finite, k].sum().item())
+                    nll_valid_frames[k] += float(finite.sum().item())
+                valid_any = valid > 0
+                nll_total += float(per_frame[valid_any].sum().item())
+                nll_total_frames += float(valid_any.sum().item())
             stats = masked_regression_sums(pred, target, mask, scale=254.0)
             for k in range(n_leads):
                 squared[k] += float(stats["squared_error"][k].item())
@@ -142,10 +158,21 @@ def main() -> None:
         "split": args.split,
         "n_windows": n_windows,
         "amp": use_amp,
+        "model_type": "local_gaussian" if local_gaussian else "deterministic",
         "metrics": metrics,
         "threshold_metrics": threshold_metrics,
         "elapsed_sec": time.time() - t0,
     }
+    if local_gaussian:
+        record["gaussian_nll"] = {
+            "scale": "normalized_vil",
+            "mc_samples": 1,
+            "per_lead": [
+                nll_per_lead[k] / max(nll_valid_frames[k], 1.0)
+                for k in range(n_leads)
+            ],
+            "overall": nll_total / max(nll_total_frames, 1.0),
+        }
     out_path = Path(
         args.out or checkpoint_path.parent / f"eval_{args.split}.json"
     )

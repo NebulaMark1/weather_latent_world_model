@@ -27,6 +27,11 @@
    - 候选规模（待 val 数据可用后决定）：
      - 500 事件（约 1,500 窗口）：约 375 step/epoch、约 16 min/epoch（单卡）；
      - 1,254 事件（2018 年 1–6 月两个下载块，约 3,762 窗口）：约 941 step/epoch、约 41 min/epoch。
+   - 已准备 `configs/pilot_stage_a.yaml`：20 epoch、`max_val_windows: 256`、
+     `early_stopping_patience: 6`；数据为 2018 Jan-Apr random train block +
+     2019 Jan-Jun storm val block（partial official val）。按 2.6 s/step 估算约 6 h
+     单卡；等待 val block 落盘和 manifest 后先做真实数据 SIGUSR1 恢复验收，再决定
+     是否使用 `run --bg`。
    - pilot 通过后再决定完整训练：可以降低 epoch、保持 `run --bg` 单卡可恢复训练，
      或后续补 DDP 多卡支持来压缩 wall-clock。
 4. **Stage B / Stage C**
@@ -54,4 +59,5 @@
 - M3：为利用下载等待时间，local Gaussian 组件、trainer 集成、Stage A 初始化、
   合成 smoke 和真实 partial-VIL debug split smoke 已实现并测试；这早于
   `M3_PLAN.md` 初稿约定的“官方 Stage A pilot”，但只做了 pipeline 验证，没有
-  正式结果结论。正式 local Gaussian 训练、beta/epoch 定稿和概率评估仍待完成。
+  正式结果结论。local Gaussian 评估已接入 masked NLL；正式 local Gaussian
+  训练、beta/epoch 定稿和概率评估仍待完成。
