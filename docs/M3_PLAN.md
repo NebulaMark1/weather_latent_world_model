@@ -2,7 +2,9 @@
 
 状态（2026-12-18）：Milestone 1 数据检查、Milestone 2 真实 16 窗口 overfit 和
 一轮 debug 训练已完成；本文件的 local Gaussian 组件、trainer 集成和 Stage A 权重加载
-已实现并通过测试。官方 Stage A pilot、正式 local Gaussian 训练仍待完整数据和正式 val。
+已实现并通过测试。官方 Stage A pilot 已完成（best epoch 19，full-val MSE=507.09、
+CSI16=0.7472）；Stage B local pilot 已提交 debug job 1285（排队中）。正式
+local Gaussian 训练仍待完整数据。
 本文件同时作为实现与验收记录。
 
 ## 相对 Stage A 的变化
@@ -91,6 +93,9 @@ KL/模型测试）。
   Stage A debug checkpoint 初始化）：无发散，val NLL -0.387→-2.564，
   KL per-dim 1.408→0.067；debug split/partial VIL，非正式结果。由于初始化自
   Stage A 且目标函数不同，不能与 deterministic pilot 做受控优劣比较。
+- 官方 2019-val Stage A best checkpoint 已就绪；Stage B local pilot 使用
+  `configs/pilot_stage_b.yaml` + `--init-from outputs/stage-a-official-v1/best.pt`
+  提交 debug job 1285。
 
 仍待完成：
 

@@ -30,15 +30,16 @@ The staged compute/experiment plan is in
   16-window overfit test, and a one-epoch real-data debug training+eval run
   passed.  A 20-epoch real-data debug-split schedule pilot also completed;
   an internal 2018-val pilot completed, and the official Stage A pilot on the
-  2018-train/2019-val staged split is running as debug job 1277 (background
-  queue was starved by long-running jobs).
+  2018-train/2019-val staged split completed (debug job 1277; best epoch 19,
+  val_total=0.04501, full-val MSE=507.09, CSI16=0.7472).
 - **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
   and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
   weight initialization, and trainer support are implemented.  CPU tests pass,
   and a synthetic smoke plus a real partial-VIL debug-split epoch passed.  A
   20-epoch local-Gaussian debug-split pilot from the 20-epoch Stage A debug
-  checkpoint also completed; the official training run is pending the remaining
-  data.
+  checkpoint also completed; the staged Stage B local pilot initialized from the
+  official Stage A checkpoint has been submitted (debug job 1285, queued).
+  Formal training remains pending the complete data.
 - **Milestone 4 (Hierarchical Gaussian RSSM)**: K=8 global factor, global
   prior/posterior, prior/posterior loading networks, analytic hierarchical KL,
   trainer and evaluator support are implemented.  Synthetic and real
@@ -46,6 +47,7 @@ The staged compute/experiment plan is in
   pilot initialized from the local debug checkpoint completed; uncertainty
   diagnostics for local/global variance, loading norms and global covariance
   contributions are available.  Formal training is pending the complete data.
+  The staged Stage C pilot waits for the Stage B checkpoint.
   See [docs/M4_PLAN.md](docs/M4_PLAN.md).
 - **Milestone 5 (probabilistic evaluation and ablations)**: Gaussian mixture NLL,
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte

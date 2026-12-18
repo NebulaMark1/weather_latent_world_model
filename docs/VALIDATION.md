@@ -453,3 +453,16 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   `download_all_v3.sh` 带 10 次重试、从该 block 重新启动 tmux
   `sevir-download`；日志 `download_all_resume.log`，当前下载
   IR069/IR107 各约 3.01 GB、VIL 5.73 GB。
+
+## 2026-12-18：正式 Stage A pilot 完成
+
+- debug job 1277 完成 20 epochs（best epoch 19）：
+  - train forecast MSE=0.002537、MAE=0.022192、train_total=0.025248；
+  - val forecast MSE=0.007536、MAE=0.037469、val_total=0.045005。
+- `evaluate.py` 在全部 1293 个 2019 val windows 上复算：
+  encoded MSE=507.09、MAE=9.808、threshold-16 CSI=0.7472、POD=0.8300、
+  SUCR=0.8822、BIAS=0.9409。
+- 这是 2018 random train / 2019 storm val 的 staged pilot；不是全量 19,038-window
+  正式训练。
+- Stage B local pilot（从 Stage A best 初始化，`configs/pilot_stage_b.yaml`）
+  已提交 debug job 1285（2h allocation），等待 GPU 资源。
