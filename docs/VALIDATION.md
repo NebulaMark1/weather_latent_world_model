@@ -594,6 +594,10 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   total 为两者之和；MC evaluator 与 validation 都会记录。
 - 现有 Stage B/C/C-no-loading checkpoint 是修复前按单样本 validation 训练和
   early-stop 的；没有重新训练，先用新指标做公平评估。
+- 真实 local 模型 1-epoch MC validation smoke（`stage-b-valmc-smoke-v1`，
+  val_mc_samples=20）：val mixture NLL=-1.6454、CRPS=0.0656、
+  latent variance=7.0e-5、decoder variance=0.0253；验证了新 validation 路径
+  在真实模型上可运行。
 - 公平评估（seed=0、MC=20、p=1）：32 windows 已复现；128 windows 结果见
   `docs/RESULTS.md` 第 6 节。128-window 上 Stage C 的 NLL/CRPS/Energy/MSE
   优于 Stage B；C-no-loading 为混合结果，latent variance 远小于 decoder variance。
