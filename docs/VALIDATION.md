@@ -266,7 +266,8 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - 同一 debug split 上 deterministic 20-epoch pilot 的 MSE=243.95、MAE=7.006、
   threshold-16 CSI=0.7166；local Gaussian 在 NLL/概率稳定性上通过，但确定性
   指标在这个小 debug split 上略差。两者目标函数不同，且数据/样本量很小，不能
-  作为正式模型比较结论。
+  作为正式模型比较结论；另外 local 是初始化自 Stage A checkpoint 后训练 20 epoch，
+  因此累计训练量也不同，不是受控 ablation。
 
 ## 2026-12-18：20-epoch Hierarchical Gaussian debug-split pilot
 
@@ -282,4 +283,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - 同一 debug split 上，local Gaussian 为 NLL=-2.5620、MSE=284.44；hierarchical
   在这个小 debug split 上 NLL/MSE/CSI 均优于 local，但仍差于 deterministic 的
   MSE=243.95/CSI=0.7166。global KL 从 0.054 增至 0.505，说明 global 分支在训练，
-  但 loading map/global covariance 诊断尚未导出。以上均非正式结果。
+  但 loading map/global covariance 诊断尚未导出。注意 hierarchical 是从 local
+  checkpoint 继续训练 20 epoch，累计训练量和初始化都不同，因此这不是受控
+  ablation，也不能用于声称 hierarchical 优于 local；正式比较需按相同初始化/
+  epoch 训练。以上均非正式结果。

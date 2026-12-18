@@ -89,7 +89,8 @@ KL/模型测试）。
   明显下降，KL per-dim 1.38→0.05，forecast NLL 0.049→-1.178）。
 - 2026-12-18 完成 20-epoch local Gaussian debug-split pilot（从 20-epoch
   Stage A debug checkpoint 初始化）：无发散，val NLL -0.387→-2.564，
-  KL per-dim 1.408→0.067；debug split/partial VIL，非正式结果。
+  KL per-dim 1.408→0.067；debug split/partial VIL，非正式结果。由于初始化自
+  Stage A 且目标函数不同，不能与 deterministic pilot 做受控优劣比较。
 
 仍待完成：
 
