@@ -75,3 +75,44 @@ ir107: mean = -20.191 °C, std = 23.161 °C, valid_pixels = 966,985,244
 - 合成 SEVIR-layout 数据上完整跑过 `train.py → evaluate.py`：3 个 optimizer
   step、checkpoint、`metrics.jsonl`、按 lead time 的 MSE/MAE 均已生成。
 - 这些是管线验证，不是模型效果结论。
+
+## 2026-12-18：VIL 真实文件（partial prefix）
+
+完整 VIL 文件尚在下载。把已下载的前 1900 个 1 MB 分片拼成一个长度等于完整文件
+（12,369,823,840 bytes）的 sparse 文件后，`h5py` 可以正常打开并读取前缀内事件：
+
+```text
+root keys: ['id', 'vil']
+vil shape: (1712, 384, 384, 49), dtype=uint8, raw data offset=2048
+valid value range: 0..254; missing = 255
+4 个 pct_missing>0 事件的实测缺失比例与 catalog 最大差 8.3e-17
+```
+
+用真实 IR069/IR107 + 该 VIL 前缀构造了 84 个事件、252 个窗口的 partial manifest，
+并通过 `SEVIRWindowDataset` 读取、Resize、mask 和 `inspect_data.py` 可视化验证。
+该 partial 文件的 `id` dataset 在文件末尾、不在前缀内，但训练 dataset 不使用它。
+
+## 2026-12-18：真实数据小批次 overfit（Test F）
+
+- 数据：真实 SEVIR 事件，partial VIL 前缀 + 完整 IR069/IR107；
+- 16 个训练窗口、batch 4、100 个 optimizer step、AMP、reconstruction 权重 0.1；
+- 总 loss 前 5 步平均 0.63599 → 后 5 步平均 0.05851；step 1 total=0.77277、
+  forecast MSE=0.33171、MAE=0.40083、recon=0.40222；step 100 total=0.05445、
+  forecast MSE=0.00712、MAE=0.04335、recon=0.03975。
+
+指标保存在本地 `outputs/overfit-real-partial/overfit_metrics.json`（输出目录不纳入
+Git）；通过规划中的 Test F，说明数据/mask/decoder/rollout 链路在真实数据上可以
+过拟合。这是调试实验，不是模型泛化结果。
+
+## 2026-12-18：真实数据 debug 训练 epoch
+
+把上述 84 个事件按时间后 20 个事件划成 debug val（64 train / 192 窗口，20 val /
+60 窗口）后，用 `scripts/train.py` 在真实 384×384 数据上完整跑了 1 个 epoch
+（48 个 optimizer step，DataLoader workers=2），并用 `scripts/evaluate.py` 评估：
+
+- train_total=0.1904；val_forecast_total=0.0934、val_mse=0.01138、val_mae=0.08201；
+- evaluate.py 在 encoded VIL scale 上给出 pooled MSE=734.14、MAE=20.83，并完成
+  CSI/POD/SUCR/BIAS 阈值指标计算。
+
+这是一个 event-level 的 debug split（非正式 Val），只用于验证真实数据上的
+训练→保存→评估闭环；不影响正式 split 的结论。

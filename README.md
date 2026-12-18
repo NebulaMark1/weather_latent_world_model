@@ -18,15 +18,16 @@ The staged compute/experiment plan is in
 
 ## Status
 
-- **Milestone 1 (data pipeline)** is in progress: catalog parsing, event-level
-  split, 13+12 window manifest, VIL/IR preprocessing, masked targets, synthetic
-  tests, and data inspection tooling.  Real-data inspection and IR statistics
-  are pending the raw-data download.
+- **Milestone 1 (data pipeline)**: catalog parsing, event-level split, 13+12
+  windows, VIL/IR preprocessing, masked targets, synthetic tests, and real-data
+  checks (IR069/IR107/VIL layout, missing-value conventions, catalog mapping,
+  IR statistics, visualization) are complete on the downloaded dev block.  The
+  full raw-data download continues for training.
 - **Milestone 2 (deterministic baseline)**: model, masked losses, trainer with
-  resumable checkpoints, and evaluation script are implemented and covered by
-  CPU unit/smoke tests.  A GPU feasibility test at 384x384 and an end-to-end
-  synthetic train+eval smoke run passed.  Training and the 8-16 sample overfit
-  test on real SEVIR data are pending the raw-data download.
+  resumable checkpoints, and evaluation script are implemented.  A GPU
+  feasibility test at 384x384, an end-to-end synthetic smoke run, a real
+  16-window overfit test, and a one-epoch real-data debug training+eval run
+  passed.  The official pilot on the full split is pending the remaining data.
 - Milestones 3-5 (Local Gaussian RSSM, Hierarchical Gaussian RSSM, full
   probabilistic evaluation) are not implemented yet; the M3 design note is
   [docs/M3_PLAN.md](docs/M3_PLAN.md).
