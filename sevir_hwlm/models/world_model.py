@@ -9,8 +9,14 @@ import torch.nn as nn
 
 from .conv_gru import ConvGRU
 from .decoder import Decoder
-from .dynamics import DeterministicPosterior, DeterministicPrior
+from .dynamics import (
+    DeterministicPosterior,
+    DeterministicPrior,
+    LocalGaussianPosterior,
+    LocalGaussianPrior,
+)
 from .encoder import ObservationEncoder
+from .gaussian import LOGVAR_MAX, LOGVAR_MIN, diagonal_gaussian_kl, reparameterize
 
 
 class DeterministicWorldModel(nn.Module):
@@ -147,3 +153,182 @@ def build_deterministic_model(config: Mapping[str, Any]) -> DeterministicWorldMo
         forecast_frames=int(model.get("forecast_frames", 12)),
         reconstruction=bool(model.get("reconstruction", True)),
     )
+
+
+class LocalGaussianWorldModel(nn.Module):
+    """Local diagonal-Gaussian RSSM (Milestone 3); no global factor yet."""
+
+    def __init__(
+        self,
+        encoder: ObservationEncoder,
+        transition: ConvGRU,
+        prior: nn.Module,
+        posterior: nn.Module,
+        decoder: Decoder,
+        *,
+        input_frames: int = 13,
+        forecast_frames: int = 12,
+        reconstruction: bool = True,
+    ) -> None:
+        super().__init__()
+        self.encoder = encoder
+        self.transition = transition
+        self.prior = prior
+        self.posterior = posterior
+        self.decoder = decoder
+        self.input_frames = int(input_frames)
+        self.forecast_frames = int(forecast_frames)
+        self.reconstruction = bool(reconstruction)
+
+    def forward(
+        self,
+        vil: torch.Tensor,
+        ir069: torch.Tensor | None = None,
+        ir107: torch.Tensor | None = None,
+        target: torch.Tensor | None = None,
+        *,
+        return_aux: bool = False,
+        reconstruct: bool | None = None,
+        sample: bool = True,
+    ) -> dict[str, Any]:
+        del target
+        e, modality_weights = self.encoder(vil, ir069, ir107, return_weights=True)
+        b, c, t, h, w = e.shape
+        if t != self.input_frames:
+            raise ValueError(
+                f"expected {self.input_frames} input frames, got {t}"
+            )
+
+        s = self.transition.init_state(e[:, :, 0])
+        posterior_z = []
+        kl_per_step = []
+        for step in range(t):
+            p_mu, p_logvar = self.prior(s)
+            q_mu, q_logvar = self.posterior(s, e[:, :, step])
+            kl = diagonal_gaussian_kl(q_mu, q_logvar, p_mu, p_logvar)
+            kl_per_step.append(kl.sum(dim=(1, 2, 3)))
+            z = reparameterize(q_mu, q_logvar) if sample else q_mu
+            s = self.transition(s, z)
+            posterior_z.append(z)
+        z_posterior = torch.stack(posterior_z, dim=1)
+        kl_steps = torch.stack(kl_per_step, dim=1)  # [B, T]
+
+        future_z = []
+        s_future = s
+        for _ in range(self.forecast_frames):
+            p_mu, p_logvar = self.prior(s_future)
+            z = reparameterize(p_mu, p_logvar) if sample else p_mu
+            s_future = self.transition(s_future, z)
+            future_z.append(z)
+        z_future = torch.stack(future_z, dim=1)
+
+        pred_mean, pred_logvar = self.decoder.decode_sequence_gaussian(z_future)
+        latent_dims = max(1, c * h * w)
+        out: dict[str, Any] = {
+            "pred_mean": pred_mean,
+            "pred_logvar": pred_logvar,
+            "latent_states": z_posterior,
+            "future_latent_states": z_future,
+            "kl_local": kl_steps.mean(dim=1),
+            "kl_local_per_step": kl_steps,
+            "kl_local_per_dim": kl_steps / float(latent_dims),
+            "final_state": s_future,
+        }
+        do_reconstruct = self.reconstruction if reconstruct is None else bool(reconstruct)
+        if do_reconstruct:
+            out["recon_mean"], out["recon_logvar"] = (
+                self.decoder.decode_sequence_gaussian(z_posterior)
+            )
+        if return_aux:
+            out["modality_weights"] = modality_weights
+            out["encoder_features"] = e
+        return out
+
+    def imagine(
+        self,
+        s_prev: torch.Tensor,
+        steps: int,
+        *,
+        sample: bool = True,
+    ) -> tuple[tuple[torch.Tensor, torch.Tensor], torch.Tensor]:
+        future_z = []
+        s = s_prev
+        for _ in range(steps):
+            mu, logvar = self.prior(s)
+            z = reparameterize(mu, logvar) if sample else mu
+            s = self.transition(s, z)
+            future_z.append(z)
+        z_future = torch.stack(future_z, dim=1)
+        return self.decoder.decode_sequence_gaussian(z_future), s
+
+
+def build_local_gaussian_model(config: Mapping[str, Any]) -> LocalGaussianWorldModel:
+    model = config["model"]
+    data = config["data"]
+    modalities = tuple(data.get("input_modalities", ("vil", "ir069", "ir107")))
+    latent_channels = int(model.get("latent_channels", 128))
+    norm_groups = int(model.get("norm_groups", 8))
+    in_channels = 2 if model.get("input_mask_channels", False) else 1
+    logvar_min = float(model.get("logvar_min", LOGVAR_MIN))
+    logvar_max = float(model.get("logvar_max", LOGVAR_MAX))
+    encoder = ObservationEncoder(
+        modalities=modalities,
+        in_channels=in_channels,
+        latent_channels=latent_channels,
+        num_res_blocks=int(model.get("encoder_num_res_blocks", 2)),
+        norm_groups=norm_groups,
+    )
+    transition = ConvGRU(
+        hidden_channels=latent_channels, input_channels=latent_channels
+    )
+    prior = LocalGaussianPrior(
+        latent_channels=latent_channels,
+        norm_groups=norm_groups,
+        logvar_min=logvar_min,
+        logvar_max=logvar_max,
+    )
+    posterior = LocalGaussianPosterior(
+        latent_channels=latent_channels,
+        obs_channels=latent_channels,
+        norm_groups=norm_groups,
+        logvar_min=logvar_min,
+        logvar_max=logvar_max,
+    )
+    decoder = Decoder(
+        latent_channels=latent_channels,
+        out_channels=1,
+        norm_groups=norm_groups,
+        predict_logvar=True,
+        logvar_min=logvar_min,
+        logvar_max=logvar_max,
+    )
+    return LocalGaussianWorldModel(
+        encoder=encoder,
+        transition=transition,
+        prior=prior,
+        posterior=posterior,
+        decoder=decoder,
+        input_frames=int(model.get("input_frames", 13)),
+        forecast_frames=int(model.get("forecast_frames", 12)),
+        reconstruction=bool(model.get("reconstruction", True)),
+    )
+
+
+def build_world_model(config: Mapping[str, Any]) -> nn.Module:
+    """Construct Stage A or Stage B from config; Stage C is not implemented yet."""
+    model_cfg = config["model"]
+    if model_cfg.get("use_global_gaussian", False):
+        raise NotImplementedError("global Gaussian RSSM is Milestone 4")
+    if model_cfg.get("use_local_gaussian", False):
+        return build_local_gaussian_model(config)
+    return build_deterministic_model(config)
+
+
+def load_stage_a_weights(model: nn.Module, state_dict: Mapping[str, Any]) -> list[str]:
+    """Load shared Stage A weights and return newly initialized branch keys."""
+    result = model.load_state_dict(dict(state_dict), strict=False)
+    if result.unexpected_keys:
+        raise RuntimeError(
+            f"Stage A checkpoint has unexpected keys: {result.unexpected_keys[:8]}"
+        )
+    return list(result.missing_keys)

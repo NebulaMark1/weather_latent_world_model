@@ -5,7 +5,7 @@ from __future__ import annotations
 import torch
 
 
-def _per_frame_masked_mean(
+def per_frame_masked_mean(
     values: torch.Tensor, mask: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Mean over all non-time dimensions for each sample/frame.
@@ -24,7 +24,7 @@ def _per_frame_masked_mean(
     return per_frame, valid
 
 
-def _average_valid_frames(
+def average_valid_frames(
     per_frame: torch.Tensor, valid_pixels: torch.Tensor
 ) -> torch.Tensor:
     valid_frames = (valid_pixels > 0).float()
@@ -34,13 +34,13 @@ def _average_valid_frames(
 
 
 def masked_mse(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    per_frame, valid = _per_frame_masked_mean((pred - target) ** 2, mask)
-    return _average_valid_frames(per_frame, valid)
+    per_frame, valid = per_frame_masked_mean((pred - target) ** 2, mask)
+    return average_valid_frames(per_frame, valid)
 
 
 def masked_mae(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    per_frame, valid = _per_frame_masked_mean((pred - target).abs(), mask)
-    return _average_valid_frames(per_frame, valid)
+    per_frame, valid = per_frame_masked_mean((pred - target).abs(), mask)
+    return average_valid_frames(per_frame, valid)
 
 
 def forecast_deterministic_loss(
