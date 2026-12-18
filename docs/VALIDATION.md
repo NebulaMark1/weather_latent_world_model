@@ -159,3 +159,13 @@ Git）；通过规划中的 Test F，说明数据/mask/decoder/rollout 链路在
   `metrics.jsonl` 恰好 5 行（epoch 1–5，global_step 48..240），没有重复 epoch 1，
   最后一次 best val forecast_total=0.03986。这确认了真实数据上的 SIGUSR1→同命令
   续跑；该验收使用的是 partial-VIL debug split，最终正式 pilot 仍会按同样方式监控。
+
+## 2026-12-18：local Gaussian NLL+KL 小批次 overfit
+
+- 真实 partial-VIL manifest、16 windows、batch 4、100 steps、local_rssm 配置；
+  KL 使用默认 per-dim mean reduction、beta=0.1；
+- total loss 前 5 步平均 -0.18375，后 5 步平均 -1.26710；
+- KL per-dim 从 step 1 的 1.37909 降到 step 100 的 0.04752；
+- forecast NLL 从 0.04880 降到 -1.17761，forecast MSE 从 0.06523 降到 0.01372；
+- 这通过 M3_PLAN 中的“小批次 overfit 在 NLL+KL 下仍能降低 loss”检查。负 NLL
+  来自较小的预测方差，是正常的高斯似然数值；仍是调试结果，不是泛化结果。

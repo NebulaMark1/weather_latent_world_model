@@ -19,8 +19,13 @@ sys.path.insert(0, str(ROOT))
 
 from sevir_hwlm.config import load_config  # noqa: E402
 from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
-from sevir_hwlm.losses.masked import forecast_deterministic_loss  # noqa: E402
-from sevir_hwlm.models.world_model import build_deterministic_model  # noqa: E402
+from sevir_hwlm.losses.gaussian_nll import masked_gaussian_nll  # noqa: E402
+from sevir_hwlm.losses.masked import (  # noqa: E402
+    forecast_deterministic_loss,
+    masked_mae,
+    masked_mse,
+)
+from sevir_hwlm.models.world_model import build_world_model  # noqa: E402
 from sevir_hwlm.trainers.checkpoint import atomic_torch_save  # noqa: E402
 
 
@@ -34,6 +39,12 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=100)
     parser.add_argument("--num-workers", type=int, default=2)
     parser.add_argument("--learning-rate", type=float, default=None)
+    parser.add_argument(
+        "--kl-beta",
+        type=float,
+        default=None,
+        help="fixed KL weight for local Gaussian overfit; defaults to config kl_beta_max",
+    )
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--device", default=None)
     parser.add_argument("--no-amp", action="store_true")
@@ -46,10 +57,9 @@ def main() -> None:
         cfg["data"]["manifest_dir"] = args.manifest_dir
     if args.ir_stats_path is not None:
         cfg["data"]["ir_stats_path"] = args.ir_stats_path
-    if cfg["model"].get("use_local_gaussian", False) or cfg["model"].get(
-        "use_global_gaussian", False
-    ):
-        raise SystemExit("overfit smoke is for the deterministic Stage A model")
+    local_gaussian = bool(cfg["model"].get("use_local_gaussian", False))
+    if cfg["model"].get("use_global_gaussian", False):
+        raise SystemExit("overfit smoke does not support hierarchical Gaussian yet")
     if args.seed is not None:
         cfg["seed"] = args.seed
     seed = int(cfg.get("seed", 0))
@@ -69,6 +79,13 @@ def main() -> None:
     mse_weight = float(training.get("mse_weight", 1.0))
     mae_weight = float(training.get("mae_weight", 1.0))
     lambda_recon = float(training.get("lambda_recon", 0.0))
+    kl_beta = (
+        float(args.kl_beta)
+        if args.kl_beta is not None
+        else float(training.get("kl_beta_max", 0.0))
+    )
+    kl_reduction = str(training.get("kl_reduction", "mean"))
+    kl_free_nats = float(training.get("kl_free_nats", 0.0))
     use_amp = not args.no_amp and bool(training.get("amp", True)) and device.type == "cuda"
     input_modalities = tuple(
         cfg["data"].get("input_modalities", ("vil", "ir069", "ir107"))
@@ -90,7 +107,7 @@ def main() -> None:
         generator=generator,
         persistent_workers=args.num_workers > 0,
     )
-    model = build_deterministic_model(cfg).to(device)
+    model = build_world_model(cfg).to(device)
     model.train()
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=base_lr, weight_decay=weight_decay
@@ -119,25 +136,71 @@ def main() -> None:
             device_type="cuda", dtype=torch.float16, enabled=use_amp
         ):
             out = model(**{m: batch[f"{m}_input"] for m in input_modalities})
-            forecast = forecast_deterministic_loss(
-                out["pred_mean"],
-                target,
-                target_mask,
-                mse_weight=mse_weight,
-                mae_weight=mae_weight,
-            )
-            total = forecast["total"]
-            recon_total = 0.0
-            if model.reconstruction:
-                recon = forecast_deterministic_loss(
-                    out["recon_mean"],
-                    batch["vil_input"].permute(0, 2, 1, 3, 4),
-                    batch["vil_input_mask"].permute(0, 2, 1, 3, 4),
+            if local_gaussian:
+                forecast_nll = masked_gaussian_nll(
+                    out["pred_mean"], out["pred_logvar"], target, target_mask
+                )
+                forecast_mse = masked_mse(out["pred_mean"], target, target_mask)
+                forecast_mae = masked_mae(out["pred_mean"], target, target_mask)
+                total = forecast_nll
+                recon_total = 0.0
+                if model.reconstruction:
+                    recon = masked_gaussian_nll(
+                        out["recon_mean"],
+                        out["recon_logvar"],
+                        batch["vil_input"].permute(0, 2, 1, 3, 4),
+                        batch["vil_input_mask"].permute(0, 2, 1, 3, 4),
+                    )
+                    total = total + lambda_recon * recon
+                    recon_total = float(recon.item())
+                kl_step = (
+                    out["kl_local_per_dim"]
+                    if kl_reduction == "mean"
+                    else out["kl_local_per_step"]
+                )
+                kl_local = kl_step.mean()
+                kl_used = (
+                    torch.clamp(kl_step - kl_free_nats, min=0.0).mean()
+                    if kl_free_nats > 0
+                    else kl_local
+                )
+                total = total + kl_beta * kl_used
+                step_metrics = {
+                    "forecast_nll": forecast_nll,
+                    "forecast_mse": forecast_mse,
+                    "forecast_mae": forecast_mae,
+                    "recon_total": recon_total,
+                    "kl_local": kl_local,
+                    "kl_local_sum": out["kl_local_per_step"].mean(),
+                    "kl_local_per_dim": out["kl_local_per_dim"].mean(),
+                    "kl_used": kl_used,
+                    "kl_beta": kl_beta,
+                }
+            else:
+                forecast = forecast_deterministic_loss(
+                    out["pred_mean"],
+                    target,
+                    target_mask,
                     mse_weight=mse_weight,
                     mae_weight=mae_weight,
                 )
-                total = total + lambda_recon * recon["total"]
-                recon_total = float(recon["total"].item())
+                total = forecast["total"]
+                recon_total = 0.0
+                if model.reconstruction:
+                    recon = forecast_deterministic_loss(
+                        out["recon_mean"],
+                        batch["vil_input"].permute(0, 2, 1, 3, 4),
+                        batch["vil_input_mask"].permute(0, 2, 1, 3, 4),
+                        mse_weight=mse_weight,
+                        mae_weight=mae_weight,
+                    )
+                    total = total + lambda_recon * recon["total"]
+                    recon_total = float(recon["total"].item())
+                step_metrics = {
+                    "forecast_mse": forecast["mse"],
+                    "forecast_mae": forecast["mae"],
+                    "recon_total": recon_total,
+                }
         if use_amp:
             scaler.scale(total).backward()
             scaler.unscale_(optimizer)
@@ -152,9 +215,10 @@ def main() -> None:
         record = {
             "step": step,
             "total": float(total.item()),
-            "forecast_mse": float(forecast["mse"].item()),
-            "forecast_mae": float(forecast["mae"].item()),
-            "recon_total": recon_total,
+            **{
+                key: float(value) if torch.is_tensor(value) else value
+                for key, value in step_metrics.items()
+            },
             "lr": base_lr,
             "elapsed_sec": time.time() - t0,
         }
@@ -164,7 +228,13 @@ def main() -> None:
                 f"step {step}/{args.steps} total={record['total']:.5f} "
                 f"forecast_mse={record['forecast_mse']:.5f} "
                 f"forecast_mae={record['forecast_mae']:.5f} "
-                f"recon={record['recon_total']:.5f}",
+                f"recon={record['recon_total']:.5f}"
+                + (
+                    f" kl={record['kl_local']:.5f} "
+                    f"forecast_nll={record['forecast_nll']:.5f}"
+                    if "kl_local" in record
+                    else ""
+                ),
                 flush=True,
             )
 

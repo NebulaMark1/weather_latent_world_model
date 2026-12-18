@@ -259,3 +259,6 @@ run -g 1 -t 10m --name wlwm-overfit ~/venv/bin/python scripts/overfit_small_batc
   --config configs/deterministic.yaml --manifest-dir <manifest_dir> \
   --ir-stats-path <ir_stats.json> --windows 16 --batch-size 4 --steps 100
 ```
+
+Pass `--config configs/local_rssm.yaml` to run the same overfit smoke with the
+local Gaussian NLL+KL objective.

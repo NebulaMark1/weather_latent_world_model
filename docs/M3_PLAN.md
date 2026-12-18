@@ -84,6 +84,8 @@ L = L_forecast_NLL + beta * L_KL + lambda_recon * L_recon
 - 41 个 CPU 测试通过；
 - 合成数据 local Gaussian 1 epoch smoke（mean reduction，稳定）和真实 debug split
   1 epoch（partial VIL，从 Stage A 初始化）通过。
+- real partial-VIL 16 windows、100 steps 的 NLL+KL overfit 通过（total loss
+  明显下降，KL per-dim 1.38→0.05，forecast NLL 0.049→-1.178）。
 
 仍待完成：
 
