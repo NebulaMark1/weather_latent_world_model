@@ -147,3 +147,15 @@ Git）；通过规划中的 Test F，说明数据/mask/decoder/rollout 链路在
   MSE=0.01450（×254²≈935.5）、MAE=0.10077（×254≈25.60）一致；
 - 记录里带 `model_type: local_gaussian`、`nll scale: normalized_vil`、
   `mc_samples: 1`。多轨迹 mixture/CRPS/variogram 评估仍属于 M5。
+
+## 2026-12-18：真实数据 SIGUSR1 resume 验收
+
+- 配置：deterministic Stage A，真实 partial-VIL debug split（64 train / 20 val events），
+  5 epoch，batch 4，输出 `outputs/resume-real-v1`。
+- 第一次 run 完成 epoch 1 后，在 epoch 2 的 batch 35/48（global_step 83）向训练主
+  PID 发送 SIGUSR1；日志打印 `SIGUSR1 received; saved checkpoint and exiting`，
+  `status=preempted`，`latest.pt` 已保存。
+- 用同一条命令、同一输出目录和配置重新启动，完成到 epoch 5；最终
+  `metrics.jsonl` 恰好 5 行（epoch 1–5，global_step 48..240），没有重复 epoch 1，
+  最后一次 best val forecast_total=0.03986。这确认了真实数据上的 SIGUSR1→同命令
+  续跑；该验收使用的是 partial-VIL debug split，最终正式 pilot 仍会按同样方式监控。

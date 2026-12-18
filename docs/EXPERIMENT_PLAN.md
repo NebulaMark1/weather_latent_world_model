@@ -56,6 +56,9 @@
   已落盘分片构造的 partial prefix。完整文件到达后仍需补一次完整文件检查。
 - M2：真实 16 窗口 overfit 和一轮真实 debug split 训练→评估已完成（partial VIL，
   debug split，非正式结果）；Stage A 正式 pilot 仍待完整 VIL 和 2019 val 块。
+- 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
+  （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
+  正式 pilot 仍会按同一命令/输出目录监控。
 - M3：为利用下载等待时间，local Gaussian 组件、trainer 集成、Stage A 初始化、
   合成 smoke 和真实 partial-VIL debug split smoke 已实现并测试；这早于
   `M3_PLAN.md` 初稿约定的“官方 Stage A pilot”，但只做了 pipeline 验证，没有

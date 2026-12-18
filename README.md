@@ -195,6 +195,8 @@ run -g 1 -t 15m --name wlwm-eval ~/venv/bin/python scripts/evaluate.py \
 directory and saves optimizer/scheduler/RNG state, run metadata, and
 `metrics.jsonl`.  It handles SIGUSR1 by setting a flag, saving at the next safe
 point, and exiting; the same command can continue from the saved state.
+A real-data partial-VIL debug-split SIGUSR1 acceptance is recorded in
+[docs/VALIDATION.md](docs/VALIDATION.md).
 
 The evaluator reports pooled per-lead masked MSE/MAE on the encoded VIL scale
 and CSI/POD/SUCR/BIAS at the SEVIR thresholds (16, 74, 133, 160, 181, 219,
