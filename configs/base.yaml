@@ -53,8 +53,9 @@ training:
   amp: true
   num_workers: 4
   kl_warmup_epochs: 15
-  kl_beta_max: 0.01
+  kl_beta_max: 0.1
   kl_free_nats: 0.0
+  kl_reduction: mean
   lambda_recon: 0.1
   train_mc_samples: 1
   val_mc_samples: 20

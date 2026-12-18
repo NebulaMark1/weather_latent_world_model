@@ -116,3 +116,22 @@ Git）；通过规划中的 Test F，说明数据/mask/decoder/rollout 链路在
 
 这是一个 event-level 的 debug split（非正式 Val），只用于验证真实数据上的
 训练→保存→评估闭环；不影响正式 split 的结论。
+
+## 2026-12-18：Milestone 3 local Gaussian 组件与 smoke
+
+- 新增 diagonal Gaussian KL/reparameterization、local Gaussian prior/posterior、
+  decoder logvar head、masked Gaussian NLL、LocalGaussianWorldModel、Stage A 权重
+  加载和 trainer 的 NLL+KL 支持；当前 41 个 pytest 全部通过（覆盖 KL≈0/非负、
+  clamp、seed、mask、全模块梯度、imagine 不调用 encoder、trainer resume/local smoke
+  和 Stage A init）。
+- 合成数据 local Gaussian 1 epoch smoke（`outputs/local-smoke-v2`，3 steps）：
+  per-dim KL 约 1.02，forecast NLL 从 step 1 的 0.19396 到 step 3 的 -0.04563，
+  梯度有限。第一次用 `kl_reduction=sum` + `beta_max=0.01` 时 per-step KL 约 3e5，
+  step 2 出现 NaN gradient；该失败 run 已删除。改为 per-dim mean reduction +
+  beta 0.1 后稳定，因此默认配置采用 mean reduction；sum 仍可配置。
+- Stage A debug checkpoint 加载到 local model：仅缺 6 个 logvar head keys
+  （prior/posterior/decoder 各 mean/logvar 分支），其余共享权重全部加载。
+- 真实 partial-VIL debug split 的 local Gaussian 1 epoch（从 Stage A debug checkpoint
+  初始化，48 steps，batch 4）：KL per-dim 从 step 10 的 2.258 降到 step 40 的 0.898；
+  val forecast NLL=-0.6721、val MSE=0.01450、val MAE=0.10077、val KL=0.38226；
+  所有梯度/损失有限。这是 partial VIL + debug split 的 pipeline 验证，不是正式结果。

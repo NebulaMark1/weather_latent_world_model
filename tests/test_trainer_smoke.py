@@ -8,7 +8,7 @@ from torch import nn
 
 import sevir_hwlm.trainers.trainer as trainer_module
 from sevir_hwlm.config import load_config
-from sevir_hwlm.trainers.trainer import DeterministicTrainer
+from sevir_hwlm.trainers.trainer import WorldModelTrainer
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,8 +61,37 @@ class TinyModel(nn.Module):
         return out
 
 
-def _config(tmp_path: Path) -> dict:
-    cfg = load_config(ROOT / "configs/deterministic.yaml")
+class TinyGaussianModel(TinyModel):
+    def forward(
+        self,
+        vil,
+        ir069=None,
+        ir107=None,
+        target=None,
+        reconstruct=None,
+    ):
+        b, c, t, h, w = vil.shape
+        base = torch.sigmoid(vil[:, :, -1:]) + self.bias
+        pred_mean = base.permute(0, 2, 1, 3, 4).expand(b, 12, c, h, w)
+        out = {
+            "pred_mean": pred_mean,
+            "pred_logvar": torch.zeros_like(pred_mean),
+        }
+        if reconstruct is not False:
+            recon = torch.sigmoid(vil.permute(0, 2, 1, 3, 4)) + self.bias
+            out["recon_mean"] = recon
+            out["recon_logvar"] = torch.zeros_like(recon)
+        kl = torch.full((b, t), 0.1)
+        out["kl_local_per_step"] = kl
+        out["kl_local_per_dim"] = kl / 100.0
+        out["kl_local"] = kl.mean(dim=1)
+        if self.on_forward is not None:
+            self.on_forward()
+        return out
+
+
+def _config(tmp_path: Path, config_name: str = "deterministic.yaml") -> dict:
+    cfg = load_config(ROOT / "configs" / config_name)
     cfg["data"]["input_modalities"] = ["vil"]
     cfg["data"]["manifest_modalities"] = ["vil"]
     cfg["data"]["manifest_dir"] = str(tmp_path / "manifests")
@@ -92,13 +121,13 @@ def test_trainer_checkpoint_resume_smoke(tmp_path, monkeypatch) -> None:
     )
     monkeypatch.setattr(
         trainer_module,
-        "build_deterministic_model",
+        "build_world_model",
         lambda config: TinyModel(),
     )
     cfg = _config(tmp_path)
     out_dir = tmp_path / "run"
 
-    trainer1 = DeterministicTrainer(cfg, out_dir, device="cpu")
+    trainer1 = WorldModelTrainer(cfg, out_dir, device="cpu")
     assert trainer1.steps_per_epoch == 4
 
     def trigger():
@@ -111,7 +140,7 @@ def test_trainer_checkpoint_resume_smoke(tmp_path, monkeypatch) -> None:
     assert trainer1.global_step == 1
     assert (out_dir / "latest.pt").exists()
 
-    trainer2 = DeterministicTrainer(cfg, out_dir, device="cpu")
+    trainer2 = WorldModelTrainer(cfg, out_dir, device="cpu")
     assert trainer2.epoch == 0
     assert trainer2.batches_done == 1
     assert trainer2.global_step == 1
@@ -125,3 +154,57 @@ def test_trainer_checkpoint_resume_smoke(tmp_path, monkeypatch) -> None:
     ]
     assert [line["epoch"] for line in lines] == [1, 2]
     assert (out_dir / "best.pt").exists()
+
+
+def test_local_gaussian_trainer_smoke(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        trainer_module,
+        "create_dataset",
+        lambda config, split, **kwargs: TinyDataset(),
+    )
+    monkeypatch.setattr(
+        trainer_module,
+        "build_world_model",
+        lambda config: TinyGaussianModel(),
+    )
+    cfg = _config(tmp_path, "local_rssm.yaml")
+    cfg["training"]["epochs"] = 1
+    out_dir = tmp_path / "run_local"
+    trainer = WorldModelTrainer(cfg, out_dir, device="cpu")
+    assert trainer.train() == "complete"
+    line = json.loads((out_dir / "metrics.jsonl").read_text().splitlines()[0])
+    assert line["epoch"] == 1
+    assert "train_kl_local" in line
+    assert "val_kl_local" in line
+    assert "val_forecast_nll" in line
+    assert "val_forecast_mse" in line
+    assert "val_forecast_mae" in line
+
+
+def test_local_trainer_init_from_checkpoint(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        trainer_module,
+        "create_dataset",
+        lambda config, split, **kwargs: TinyDataset(),
+    )
+    monkeypatch.setattr(
+        trainer_module,
+        "build_world_model",
+        lambda config: TinyGaussianModel(),
+    )
+    cfg = _config(tmp_path, "local_rssm.yaml")
+    cfg["training"]["epochs"] = 1
+    source = TinyGaussianModel()
+    with torch.no_grad():
+        source.bias.fill_(0.25)
+    init_path = tmp_path / "stage_a.pt"
+    torch.save({"model": source.state_dict()}, init_path)
+
+    out_dir = tmp_path / "run_init"
+    trainer = WorldModelTrainer(
+        cfg, out_dir, device="cpu", init_from=init_path
+    )
+    assert torch.allclose(trainer.model.bias, torch.tensor([0.25]))
+    assert trainer.train() == "complete"
+    meta = json.loads((out_dir / "run_meta.json").read_text())
+    assert meta["init_from"] == str(init_path.resolve())

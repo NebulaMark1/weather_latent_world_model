@@ -35,8 +35,31 @@
 
 ## 4. 待 M3/M4 决定的问题
 
-- KL 的 reduction/normalization 与 β：local latent 约 29.5 万维，直接在 latent 维求和会很大，需要在 M3 开始时先定清楚。
+- KL 的 reduction/normalization 与 β：M3 已定为 per-dim mean reduction + β_max 0.1，
+  同时记录 sum/per-dim；原因见第 5 节。
 - 为保持层级 KL 的解析式，local conditional 的 logvar 不应依赖 `g_t`；只让均值通过 `B_t g_t` 依赖。若想让 variance 也依赖 g，需要改成 MC 估计。
 - Decoder 只吃 `z_t` 是当前的有意选择；以后可做 `(s_t, z_t)` 的消融。
 - CSI/POD/SUCR/BIAS 阈值指标已提前在 `sevir_hwlm/metrics/thresholds.py` 实现并接入
   `scripts/evaluate.py`；CRPS、Variogram Score、uncertainty diagnostics 仍属于 M5，尚未实现。
+
+## 5. Milestone 3（Local Gaussian RSSM）
+
+- local prior/posterior 在 Stage A 的共享 ConvGRU 状态和网络结构上输出 mean + logvar；
+  logvar clamp 到 [-10, 5]；decoder 增加 `logvar_y` head。Observation 13 步用 posterior
+  采样，未来 12 步只用 prior 采样；KL 只对 observation 步计算，M3 无 global factor。
+- KL 默认按 latent 维度求平均（per-dim mean）并配 `kl_beta_max=0.1`、15 epoch
+  warmup、free nats 默认关闭；同时记录 `kl_local_sum`。初始化的 local Gaussian smoke
+  中 per-step KL sum 约为 3e5；sum reduction + beta 0.01 在 step 2 产生 NaN gradient；
+  per-dim mean + beta 0.1 稳定。`kl_reduction: sum` 保留用于消融，使用时 beta 需要
+  约 1e-5 或更小。这一实现修正了 M3_PLAN 初稿中“默认按 sum”的预设，但 sum 和
+  per-dim 两套数值都会记录。
+- Stage B loss：forecast masked Gaussian NLL + beta * KL + 0.1 * history masked
+  Gaussian NLL reconstruction。模型选择用 validation forecast NLL；当前 validation
+  每个 batch 只采样一次，`val_mc_samples=20` 留给 M5 的概率评估实现。
+- Stage A 初始化：`load_stage_a_weights` 使用 `strict=False` 但显式检查 unexpected
+  keys，并返回 new/missing keys；`scripts/train.py --init-from` 只复用 encoder/fusion/
+  ConvGRU/prior/posterior mean 主干/decoder 主干和 mean head，6 个 logvar head keys
+  重新初始化。debug Stage A checkpoint 已实测。
+- 验证：41 个 pytest；合成 local Gaussian smoke 和真实 partial-VIL debug split
+  1 epoch（从 debug Stage A checkpoint 初始化）均通过。这些是 pipeline 验证，
+  不是正式结果。

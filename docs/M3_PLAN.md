@@ -1,7 +1,9 @@
 # Milestone 3（Local Gaussian RSSM）设计草案
 
-进入条件：Milestone 1 的真实 VIL 检查完成，Stage A 在真实 SEVIR 子集上完成小批次
-overfit 和至少一轮 pilot。当前不要提前实现/训练本文件描述的模块。
+状态（2026-12-18）：Milestone 1 数据检查、Milestone 2 真实 16 窗口 overfit 和
+一轮 debug 训练已完成；本文件的 local Gaussian 组件、trainer 集成和 Stage A 权重加载
+已实现并通过测试。官方 Stage A pilot、正式 local Gaussian 训练仍待完整数据和正式 val。
+本文件同时作为实现与验收记录。
 
 ## 相对 Stage A 的变化
 
@@ -25,12 +27,14 @@ KL(q||p) = sum_i [ log(sigma_p,i / sigma_q,i)
                    - 1/2 ]
 ```
 
-- 按规划，`kl_local` 先在 latent 维度求和，再对 13 个 observation 步和 batch 求平均；
-  `kl_global = 0`（M3 没有 global factor），但接口保留以便 M4。
-- 296k 维局部 latent 的 KL 数值可能很大，不能直接照搬固定 beta。实现时同时记录
-  `kl_local_sum` 和 `kl_local_per_dim = kl_local_sum / num_latent_dims`；配置中保留
-  `kl_reduction: sum|mean` 以便比较，默认先按规划的 sum，并用短 pilot 做 beta 网格
-  （例如 1e-4、1e-3、1e-2），观察 forecast NLL、KL 和 collapse 情况后再决定。
+- 模型同时返回/记录 `kl_local_sum`（latent 维度求和）和 `kl_local_per_dim`
+  （除以 latent 维度数）。`kl_global = 0`（M3 没有 global factor），接口保留给 M4。
+- 训练默认用 per-dim mean reduction（`kl_reduction: mean`）和 `kl_beta_max=0.1`。
+  原因：初始化的 local Gaussian smoke 上，per-step KL sum 约为 3e5；sum reduction
+  配 `beta_max=0.01` 在 optimizer step 2 出现 NaN gradient；改用 per-dim mean +
+  beta 0.1 后训练稳定（per-dim KL 约 1，梯度有限）。`kl_reduction: sum` 仍保留在
+  配置中，但若使用则 beta 需要降到约 1e-5 或更小，并重新做 warmup/beta 网格。
+  所有日志同时记录 sum 和 per-dim，不能只打印 total。
 - 支持 beta warmup 和 free nats；两者默认分别按 10–20 epoch / 关闭，记录每步 KL。
 - M4 若要保持解析层级 KL，local conditional 的 `logvar` 不依赖 `g_t`（只让均值通过
   `B_t g_t` 依赖）。
@@ -53,6 +57,9 @@ L = L_forecast_NLL + beta * L_KL + lambda_recon * L_recon
 - 复用 prior/posterior mean network 的主干与 mean 输出，新增 logvar head 单独初始化；
 - 写一个显式的 `load_stage_a_weights` 映射并打印 missing/unexpected keys，不用盲目
   `strict=False` 静默跳过不匹配。
+- 已实现：`load_stage_a_weights` 检查 unexpected keys 并返回新初始化 key；debug
+  Stage A checkpoint 加载到 local model 后仅缺 6 个 logvar head keys；
+  `scripts/train.py --init-from` 可在新 run 初始化共享权重。
 
 ## 必须补的测试
 
@@ -64,8 +71,23 @@ L = L_forecast_NLL + beta * L_KL + lambda_recon * L_recon
 - 小批次 overfit 在 NLL+KL 下仍能降低 loss；
 - KL/beta 的数值在可见日志里，不能只打印 total loss。
 
-## 进入 M3 前仍待完成
+这些测试已实现并纳入 `pytest`（当前 41 个测试全部通过）。
 
-- 真实 VIL 文件落盘并验证 255 missing；
-- 真实数据的小批次 overfit；
-- Stage A pilot 的 beta/epoch/validation 方案定稿（见 `EXPERIMENT_PLAN.md`）。
+## M3 当前状态
+
+已完成（2026-12-18）：
+
+- local diagonal Gaussian prior/posterior、Gaussian decoder `logvar_y` head、analytic
+  diagonal KL 和 masked Gaussian NLL；
+- `LocalGaussianWorldModel`、builder、Stage A 共享权重加载、trainer 的 NLL+KL/
+  warmup/free nats 支持与 `--init-from`；
+- 41 个 CPU 测试通过；
+- 合成数据 local Gaussian 1 epoch smoke（mean reduction，稳定）和真实 debug split
+  1 epoch（partial VIL，从 Stage A 初始化）通过。
+
+仍待完成：
+
+- 真实 VIL 完整文件落盘后的正式检查；
+- Stage A pilot 的 beta/epoch/validation 方案定稿（见 `EXPERIMENT_PLAN.md`）；
+- 正式 local Gaussian 在 train/val 上的训练和评估；
+- 概率评估（M5）和最终 beta/epoch 选择。

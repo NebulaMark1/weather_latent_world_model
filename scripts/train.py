@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Train the Milestone 2 deterministic multimodal latent world model."""
+"""Train the deterministic or local-Gaussian multimodal latent world model."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sevir_hwlm.config import load_config  # noqa: E402
-from sevir_hwlm.trainers.trainer import DeterministicTrainer  # noqa: E402
+from sevir_hwlm.trainers.trainer import WorldModelTrainer  # noqa: E402
 
 
 def main() -> None:
@@ -29,6 +29,11 @@ def main() -> None:
     parser.add_argument("--learning-rate", type=float, default=None)
     parser.add_argument("--log-every-steps", type=int, default=None)
     parser.add_argument("--device", default=None)
+    parser.add_argument(
+        "--init-from",
+        default=None,
+        help="Stage A checkpoint used to initialize shared weights",
+    )
     parser.add_argument("--no-amp", action="store_true")
     args = parser.parse_args()
 
@@ -60,7 +65,9 @@ def main() -> None:
     output_dir = args.output_dir or str(
         ROOT / "outputs" / Path(args.config).stem
     )
-    trainer = DeterministicTrainer(cfg, output_dir, device=args.device)
+    trainer = WorldModelTrainer(
+        cfg, output_dir, device=args.device, init_from=args.init_from
+    )
     status = trainer.train()
     print(f"status={status} output_dir={output_dir}", flush=True)
 

@@ -43,3 +43,15 @@
   完整 val/test 只用于最终评估。该选择固定后记录在 runner 配置里。
 - 是否值得实现 DDP 多卡；这属于基础设施，不是论文模型创新，但如果完整 pilot 需要数天，会直接影响迭代速度。
 - reconstruction 分支在 Stage A 是否保留；规划中 Stage A 只写 MSE+MAE，而 9.3 节建议 reconstruction 权重 0.1 且可关闭。pilot 前需要固定一个默认并记录。
+
+## 执行状态（2026-12-18）
+
+- M1：真实 IR069/IR107/VIL 的布局、缺失值、catalog mapping、IR stats 和
+  dataset 读取均已检查；VIL 的完整 12.37 GB 文件仍在下载，current checks 使用
+  已落盘分片构造的 partial prefix。完整文件到达后仍需补一次完整文件检查。
+- M2：真实 16 窗口 overfit 和一轮真实 debug split 训练→评估已完成（partial VIL，
+  debug split，非正式结果）；Stage A 正式 pilot 仍待完整 VIL 和 2019 val 块。
+- M3：为利用下载等待时间，local Gaussian 组件、trainer 集成、Stage A 初始化、
+  合成 smoke 和真实 partial-VIL debug split smoke 已实现并测试；这早于
+  `M3_PLAN.md` 初稿约定的“官方 Stage A pilot”，但只做了 pipeline 验证，没有
+  正式结果结论。正式 local Gaussian 训练、beta/epoch 定稿和概率评估仍待完成。

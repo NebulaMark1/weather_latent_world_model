@@ -28,8 +28,13 @@ The staged compute/experiment plan is in
   feasibility test at 384x384, an end-to-end synthetic smoke run, a real
   16-window overfit test, and a one-epoch real-data debug training+eval run
   passed.  The official pilot on the full split is pending the remaining data.
-- Milestones 3-5 (Local Gaussian RSSM, Hierarchical Gaussian RSSM, full
-  probabilistic evaluation) are not implemented yet; the M3 design note is
+- **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
+  and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
+  weight initialization, and trainer support are implemented.  CPU tests pass,
+  and a synthetic smoke plus a real partial-VIL debug-split epoch passed.  The
+  official local-Gaussian training run is pending the remaining data.
+- Milestones 4-5 (Hierarchical Gaussian RSSM and full probabilistic evaluation)
+  are not implemented yet; the M3 design/status note is
   [docs/M3_PLAN.md](docs/M3_PLAN.md).
 
 ## Environment

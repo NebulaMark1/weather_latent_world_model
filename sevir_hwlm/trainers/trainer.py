@@ -1,4 +1,4 @@
-"""Milestone 2 trainer for the deterministic latent world model."""
+"""Trainer for deterministic and local-Gaussian latent world models."""
 
 from __future__ import annotations
 
@@ -20,8 +20,9 @@ from torch.utils.data import DataLoader, Sampler
 
 from ..config import save_config
 from ..data.datamodule import collate_batch, create_dataset
-from ..losses.masked import forecast_deterministic_loss
-from ..models.world_model import build_deterministic_model
+from ..losses.gaussian_nll import masked_gaussian_nll
+from ..losses.masked import forecast_deterministic_loss, masked_mae, masked_mse
+from ..models.world_model import build_world_model, load_stage_a_weights
 from .checkpoint import (
     atomic_torch_save,
     capture_rng_state,
@@ -92,13 +93,14 @@ class PreemptionFlag:
         return self._requested
 
 
-class DeterministicTrainer:
+class WorldModelTrainer:
     def __init__(
         self,
         config: Mapping[str, Any],
         output_dir: str | Path,
         *,
         device: str | None = None,
+        init_from: str | Path | None = None,
     ) -> None:
         self.config = dict(config)
         self.training = dict(self.config["training"])
@@ -107,6 +109,7 @@ class DeterministicTrainer:
         self._validate_supported_config()
 
         self.output_dir = Path(output_dir)
+        self.init_from = Path(init_from).resolve() if init_from is not None else None
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.metrics_path = self.output_dir / "metrics.jsonl"
         self.latest_path = self.output_dir / "latest.pt"
@@ -133,6 +136,11 @@ class DeterministicTrainer:
             self.data_cfg.get("input_modalities", ("vil", "ir069", "ir107"))
         )
         self.reconstruction = bool(self.model_cfg.get("reconstruction", True))
+        self.loss_mode = str(self.training.get("loss_mode", "mse_mae"))
+        self.kl_beta_max = float(self.training.get("kl_beta_max", 0.0))
+        self.kl_warmup_epochs = int(self.training.get("kl_warmup_epochs", 0))
+        self.kl_free_nats = float(self.training.get("kl_free_nats", 0.0))
+        self.kl_reduction = str(self.training.get("kl_reduction", "mean"))
 
         self._set_seed()
 
@@ -188,7 +196,7 @@ class DeterministicTrainer:
             **loader_kwargs,
         )
 
-        self.model = build_deterministic_model(self.config).to(self.device)
+        self.model = build_world_model(self.config).to(self.device)
         self.optimizer = torch.optim.AdamW(
             self.model.parameters(),
             lr=self.learning_rate,
@@ -218,18 +226,24 @@ class DeterministicTrainer:
 
     # --------------------------------------------------------------- setup
     def _validate_supported_config(self) -> None:
-        if self.model_cfg.get("use_local_gaussian", False):
-            raise NotImplementedError(
-                "Local Gaussian RSSM is Milestone 3 and is not implemented yet"
-            )
         if self.model_cfg.get("use_global_gaussian", False):
             raise NotImplementedError(
                 "Hierarchical Gaussian RSSM is Milestone 4 and is not implemented yet"
             )
         if self.model_cfg.get("input_mask_channels", False):
             raise NotImplementedError("mask input channels are not implemented yet")
-        if self.training.get("loss_mode", "mse_mae") != "mse_mae":
-            raise NotImplementedError("only the deterministic MSE+MAE objective is implemented")
+        local = bool(self.model_cfg.get("use_local_gaussian", False))
+        loss_mode = str(self.training.get("loss_mode", "mse_mae"))
+        if self.training.get("kl_reduction", "mean") not in {"sum", "mean"}:
+            raise ValueError("training.kl_reduction must be 'sum' or 'mean'")
+        if local and loss_mode != "nll_kl":
+            raise ValueError(
+                "local Gaussian RSSM requires training.loss_mode='nll_kl'"
+            )
+        if not local and loss_mode != "mse_mae":
+            raise ValueError(
+                "deterministic Stage A requires training.loss_mode='mse_mae'"
+            )
         if self.data_cfg.get("target_modality", "vil") != "vil":
             raise ValueError("v1 only supports VIL as the target modality")
         target = self.data_cfg.get("target_modality", "vil")
@@ -306,12 +320,33 @@ class DeterministicTrainer:
             "device": str(self.device),
             "data_hashes": self.data_hashes,
             "fingerprint": self.fingerprint,
+            "init_from": str(self.init_from) if self.init_from is not None else None,
         }
         with open(self.output_dir / "run_meta.json", "w", encoding="utf-8") as f:
             json.dump(meta, f, indent=2)
 
+    def _load_stage_a_init(self) -> None:
+        if self.init_from is None:
+            return
+        if not self.init_from.is_file():
+            raise FileNotFoundError(f"init checkpoint not found: {self.init_from}")
+        checkpoint = load_torch_state(self.init_from)
+        if "model" not in checkpoint:
+            raise RuntimeError("init checkpoint does not contain a model state")
+        missing = load_stage_a_weights(self.model, checkpoint["model"])
+        print(
+            f"initialized model from {self.init_from}; "
+            f"{len(missing)} newly initialized keys",
+            flush=True,
+        )
+
     def _load_or_init(self) -> None:
         if self.latest_path.exists():
+            if self.init_from is not None:
+                print(
+                    "latest checkpoint found; ignoring --init-from for resumed run",
+                    flush=True,
+                )
             checkpoint = load_torch_state(self.latest_path)
             if checkpoint.get("format_version") != CHECKPOINT_VERSION:
                 raise RuntimeError("unsupported checkpoint format version")
@@ -346,6 +381,7 @@ class DeterministicTrainer:
                 flush=True,
             )
         else:
+            self._load_stage_a_init()
             self._new_run_metadata()
             print(f"starting run {self.run_id} in {self.output_dir}", flush=True)
 
@@ -372,44 +408,106 @@ class DeterministicTrainer:
     def _model_inputs(self, batch: Mapping[str, Any]) -> dict[str, torch.Tensor]:
         return {m: batch[f"{m}_input"] for m in self.input_modalities}
 
+    def _kl_beta(self) -> float:
+        if self.loss_mode != "nll_kl" or self.kl_beta_max <= 0:
+            return 0.0
+        if self.kl_warmup_epochs <= 0:
+            return self.kl_beta_max
+        warmup_steps = self.kl_warmup_epochs * self.steps_per_epoch
+        if warmup_steps <= 0:
+            return self.kl_beta_max
+        return self.kl_beta_max * min(1.0, self.global_step / float(warmup_steps))
+
     def _loss_terms(
-        self, out: Mapping[str, torch.Tensor], batch: Mapping[str, Any], include_recon: bool
+        self,
+        out: Mapping[str, torch.Tensor],
+        batch: Mapping[str, Any],
+        include_recon: bool,
+        kl_beta: float = 0.0,
     ) -> dict[str, torch.Tensor]:
         target = batch["vil_target"].permute(0, 2, 1, 3, 4)
         target_mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4)
-        forecast = forecast_deterministic_loss(
-            out["pred_mean"],
-            target,
-            target_mask,
-            mse_weight=self.mse_weight,
-            mae_weight=self.mae_weight,
-        )
-        total = forecast["total"]
-        terms = {
-            "forecast_mse": forecast["mse"],
-            "forecast_mae": forecast["mae"],
-            "forecast_total": forecast["total"],
-        }
-        if include_recon and self.reconstruction:
-            if "recon_mean" not in out:
-                raise RuntimeError("model did not return reconstruction predictions")
-            recon_target = batch["vil_input"].permute(0, 2, 1, 3, 4)
-            recon_mask = batch["vil_input_mask"].permute(0, 2, 1, 3, 4)
-            recon = forecast_deterministic_loss(
-                out["recon_mean"],
-                recon_target,
-                recon_mask,
+        if self.loss_mode == "mse_mae":
+            forecast = forecast_deterministic_loss(
+                out["pred_mean"],
+                target,
+                target_mask,
                 mse_weight=self.mse_weight,
                 mae_weight=self.mae_weight,
             )
-            total = total + self.lambda_recon * recon["total"]
-            terms.update(
-                {
-                    "recon_mse": recon["mse"],
-                    "recon_mae": recon["mae"],
-                    "recon_total": recon["total"],
-                }
+            total = forecast["total"]
+            terms = {
+                "forecast_mse": forecast["mse"],
+                "forecast_mae": forecast["mae"],
+                "forecast_total": forecast["total"],
+            }
+            if include_recon and self.reconstruction:
+                if "recon_mean" not in out:
+                    raise RuntimeError("model did not return reconstruction predictions")
+                recon_target = batch["vil_input"].permute(0, 2, 1, 3, 4)
+                recon_mask = batch["vil_input_mask"].permute(0, 2, 1, 3, 4)
+                recon = forecast_deterministic_loss(
+                    out["recon_mean"],
+                    recon_target,
+                    recon_mask,
+                    mse_weight=self.mse_weight,
+                    mae_weight=self.mae_weight,
+                )
+                total = total + self.lambda_recon * recon["total"]
+                terms.update(
+                    {
+                        "recon_mse": recon["mse"],
+                        "recon_mae": recon["mae"],
+                        "recon_total": recon["total"],
+                    }
+                )
+            terms["total"] = total
+            return terms
+
+        if "pred_logvar" not in out:
+            raise RuntimeError("local Gaussian model did not return pred_logvar")
+        forecast_nll = masked_gaussian_nll(
+            out["pred_mean"], out["pred_logvar"], target, target_mask
+        )
+        forecast_mse = masked_mse(out["pred_mean"], target, target_mask)
+        forecast_mae = masked_mae(out["pred_mean"], target, target_mask)
+        total = forecast_nll
+        terms = {
+            "forecast_nll": forecast_nll,
+            "forecast_mse": forecast_mse,
+            "forecast_mae": forecast_mae,
+            "forecast_total": forecast_nll,
+        }
+        if include_recon and self.reconstruction:
+            if "recon_mean" not in out or "recon_logvar" not in out:
+                raise RuntimeError("model did not return reconstruction distribution")
+            recon_target = batch["vil_input"].permute(0, 2, 1, 3, 4)
+            recon_mask = batch["vil_input_mask"].permute(0, 2, 1, 3, 4)
+            recon_nll = masked_gaussian_nll(
+                out["recon_mean"], out["recon_logvar"], recon_target, recon_mask
             )
+            total = total + self.lambda_recon * recon_nll
+            terms["recon_nll"] = recon_nll
+            terms["recon_total"] = recon_nll
+        if "kl_local_per_step" in out:
+            kl_sum_step = out["kl_local_per_step"]
+            kl_step = (
+                out["kl_local_per_dim"]
+                if self.kl_reduction == "mean"
+                else kl_sum_step
+            )
+            kl_raw = kl_step.mean()
+            kl_used = (
+                torch.clamp(kl_step - self.kl_free_nats, min=0.0).mean()
+                if self.kl_free_nats > 0
+                else kl_raw
+            )
+            total = total + float(kl_beta) * kl_used
+            terms["kl_local"] = kl_raw
+            terms["kl_local_sum"] = kl_sum_step.mean()
+            if "kl_local_per_dim" in out:
+                terms["kl_local_per_dim"] = out["kl_local_per_dim"].mean()
+            terms["kl_used"] = kl_used
         terms["total"] = total
         return terms
 
@@ -417,16 +515,18 @@ class DeterministicTrainer:
     @torch.no_grad()
     def validate(self) -> dict[str, float]:
         self.model.eval()
-        sums = {"forecast_total": 0.0, "forecast_mse": 0.0, "forecast_mae": 0.0}
+        sums: dict[str, float] = {}
         n_samples = 0
         for batch in self.val_loader:
             batch = self._to_device(batch)
             with self._autocast():
                 out = self.model(**self._model_inputs(batch), reconstruct=False)
-                terms = self._loss_terms(out, batch, include_recon=False)
+                terms = self._loss_terms(
+                    out, batch, include_recon=False, kl_beta=0.0
+                )
             bs = int(batch["vil_target"].shape[0])
-            for key in sums:
-                sums[key] += float(terms[key].item()) * bs
+            for key, value in terms.items():
+                sums[key] = sums.get(key, 0.0) + float(value.item()) * bs
             n_samples += bs
         self.model.train()
         return {key: value / max(n_samples, 1) for key, value in sums.items()}
@@ -450,13 +550,7 @@ class DeterministicTrainer:
 
             self.train_sampler.set_epoch(self.epoch, self.batches_done)
             self.model.train()
-            epoch_train_sums: dict[str, float] = {
-                "total": 0.0,
-                "forecast_total": 0.0,
-                "forecast_mse": 0.0,
-                "forecast_mae": 0.0,
-                "recon_total": 0.0,
-            }
+            epoch_train_sums: dict[str, float] = {}
             steps_this_epoch = 0
             self.optimizer.zero_grad(set_to_none=True)
             last_log_time = time.time()
@@ -469,7 +563,9 @@ class DeterministicTrainer:
                 batch = self._to_device(batch)
                 with self._autocast():
                     out = self.model(**self._model_inputs(batch))
-                    terms = self._loss_terms(out, batch, include_recon=True)
+                    terms = self._loss_terms(
+                        out, batch, include_recon=True, kl_beta=self._kl_beta()
+                    )
                 loss = terms["total"]
 
                 if self.use_amp:
@@ -492,19 +588,25 @@ class DeterministicTrainer:
                 self.global_step += 1
                 self.batches_done += 1
                 steps_this_epoch += 1
-                for key in epoch_train_sums:
-                    if key in terms:
-                        epoch_train_sums[key] += float(terms[key].item())
+                for key, value in terms.items():
+                    epoch_train_sums[key] = epoch_train_sums.get(key, 0.0) + float(
+                        value.item()
+                    )
                 if self.log_every_steps > 0 and self.batches_done % self.log_every_steps == 0:
                     now = time.time()
-                    print(
+                    message = (
                         f"epoch {self.epoch + 1} batch {self.batches_done}/"
                         f"{self.steps_per_epoch} step {self.global_step} "
                         f"loss={loss.item():.5f} "
-                        f"grad={float(grad_norm):.3f} lr={lr:.2e} "
-                        f"elapsed={now - last_log_time:.1f}s",
-                        flush=True,
+                        f"forecast={float(terms['forecast_total'].item()):.5f} "
                     )
+                    if "kl_local" in terms:
+                        message += f"kl={float(terms['kl_local'].item()):.5f} "
+                    message += (
+                        f"grad={float(grad_norm):.3f} lr={lr:.2e} "
+                        f"elapsed={now - last_log_time:.1f}s"
+                    )
+                    print(message, flush=True)
                     last_log_time = now
 
             # Training for this epoch is complete.  Under preemption, skip
@@ -543,15 +645,10 @@ class DeterministicTrainer:
             record = {
                 "epoch": self.epoch,
                 "global_step": self.global_step,
-                "train_total": train_avg["total"],
-                "train_forecast_total": train_avg["forecast_total"],
-                "train_forecast_mse": train_avg["forecast_mse"],
-                "train_forecast_mae": train_avg["forecast_mae"],
-                "train_recon_total": train_avg["recon_total"],
-                "val_forecast_total": val["forecast_total"],
-                "val_forecast_mse": val["forecast_mse"],
-                "val_forecast_mae": val["forecast_mae"],
+                **{f"train_{key}": float(value) for key, value in train_avg.items()},
+                **{f"val_{key}": float(value) for key, value in val.items()},
                 "lr": self.scheduler.last_lr,
+                "kl_beta": self._kl_beta(),
                 "best_metric": self.best_metric,
                 "best_epoch": self.best_epoch,
                 "improved": bool(improved),
@@ -566,6 +663,11 @@ class DeterministicTrainer:
                 f"val_mse={val['forecast_mse']:.5f} "
                 f"val_mae={val['forecast_mae']:.5f} "
                 f"best={self.best_metric:.5f}"
+                + (
+                    f" kl={val['kl_local']:.5f}"
+                    if "kl_local" in val
+                    else ""
+                )
                 + (" *" if improved else ""),
                 flush=True,
             )
@@ -580,3 +682,7 @@ class DeterministicTrainer:
 
         print(f"run {self.run_id} finished at epoch {self.epoch}", flush=True)
         return "complete"
+
+
+# Backwards-compatible name for early-stage scripts/tests.
+DeterministicTrainer = WorldModelTrainer
