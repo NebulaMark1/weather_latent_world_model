@@ -236,3 +236,19 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   overall CSI=0.7166、POD=0.8336、SUCR=0.8361、BIAS=0.997。与 trainer val
   MSE=0.00378×254²≈243.9、MAE=0.02758×254≈7.005 一致。
 - 这仍是 debug split/partial VIL 的稳定性验证，不是正式 Stage A pilot 结果。
+
+## 2026-12-18：20-epoch Local Gaussian debug-split pilot
+
+- 从上面的 20-epoch Stage A debug checkpoint 初始化 local Gaussian（仅 6 个
+  logvar head 新初始化）；同一真实 partial-VIL debug split、batch 4、20 epoch、
+  960 steps、KL warmup 15 epoch、cosine LR。
+- 完整 20 epoch 无 NaN/发散；val NLL 从 epoch 1 的 -0.3866 降到 epoch 20 的
+  -2.5639，val MSE 0.02126→0.00441，val MAE 0.11094→0.03255；KL per-dim
+  从 1.408 降到 0.0672。best=epoch 20。
+- evaluate.py 复算 encoded scale：MSE=284.44、MAE=8.272、NLL=-2.5620、
+  KL per-dim=0.06727；threshold=16 的 overall CSI=0.6828、POD=0.8770、
+  SUCR=0.7551、BIAS=1.161。
+- 同一 debug split 上 deterministic 20-epoch pilot 的 MSE=243.95、MAE=7.006、
+  threshold-16 CSI=0.7166；local Gaussian 在 NLL/概率稳定性上通过，但确定性
+  指标在这个小 debug split 上略差。两者目标函数不同，且数据/样本量很小，不能
+  作为正式模型比较结论。

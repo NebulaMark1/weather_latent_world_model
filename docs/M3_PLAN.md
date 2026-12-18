@@ -87,6 +87,9 @@ KL/模型测试）。
   1 epoch（partial VIL，从 Stage A 初始化）通过。
 - real partial-VIL 16 windows、100 steps 的 NLL+KL overfit 通过（total loss
   明显下降，KL per-dim 1.38→0.05，forecast NLL 0.049→-1.178）。
+- 2026-12-18 完成 20-epoch local Gaussian debug-split pilot（从 20-epoch
+  Stage A debug checkpoint 初始化）：无发散，val NLL -0.387→-2.564，
+  KL per-dim 1.408→0.067；debug split/partial VIL，非正式结果。
 
 仍待完成：
 

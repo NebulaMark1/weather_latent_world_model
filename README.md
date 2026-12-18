@@ -32,8 +32,10 @@ The staged compute/experiment plan is in
 - **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
   and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
   weight initialization, and trainer support are implemented.  CPU tests pass,
-  and a synthetic smoke plus a real partial-VIL debug-split epoch passed.  The
-  official local-Gaussian training run is pending the remaining data.
+  and a synthetic smoke plus a real partial-VIL debug-split epoch passed.  A
+  20-epoch local-Gaussian debug-split pilot from the 20-epoch Stage A debug
+  checkpoint also completed; the official training run is pending the remaining
+  data.
 - **Milestone 4 (Hierarchical Gaussian RSSM)**: K=8 global factor, global
   prior/posterior, prior/posterior loading networks, analytic hierarchical KL,
   trainer and evaluator support are implemented.  Synthetic and real

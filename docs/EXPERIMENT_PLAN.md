@@ -72,7 +72,9 @@
   合成 smoke 和真实 partial-VIL debug split smoke 已实现并测试；这早于
   `M3_PLAN.md` 初稿约定的“官方 Stage A pilot”，但只做了 pipeline 验证，没有
   正式结果结论。local Gaussian 评估已接入 masked NLL；正式 local Gaussian
-  训练、beta/epoch 定稿和概率评估仍待完成。
+  训练、beta/epoch 定稿和概率评估仍待完成。另完成 20-epoch local Gaussian
+  debug-split pilot（从 20-epoch Stage A debug checkpoint 初始化，960 steps，
+  无发散，KL per-dim 1.408→0.067，val NLL -0.387→-2.564）。
 - M4：global factor、loading generator、analytic hierarchical KL、hierarchical
   trainer/evaluator 和初始化已实现；合成 smoke、真实 partial-VIL debug split
   smoke、hierarchical KL Monte Carlo 测试通过。GPU batch 4 0.396 s/step /
