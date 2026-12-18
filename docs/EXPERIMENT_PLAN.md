@@ -7,10 +7,15 @@
 
 - 252 的 GPU 任务必须走 `run`；debug 每日额度 8 GPU·h，`run --bg` 不限额度但会被抢占，提交前必须完成一次 SIGUSR1→重启的恢复验收。
 - 三模态原始数据约 215 GB，正在按 train → val → test 分阶段下载。
-- 默认 Stage A 模型约 9.24M 参数。单卡 RTX 5090、384×384、AMP、包含历史重建的实测：
-  batch 4 峰值约 25.7 GB，cuDNN 预热后约 2.6 s/optimizer step。
-- 完整 train split 有 19,038 个窗口：batch 4 下约 4,760 step/epoch，按 2.6 s/step
-  约 3.4 h/epoch。完整 80 epoch 在单卡上是约 11 天量级，不能作为第一轮实际执行方案。
+- 默认 Stage A 模型约 9.24M 参数。单卡 RTX 5090、384×384、AMP、包含历史重建，
+  batch 4 峰值约 25.7 GB。单次 shape test 的 B=4 计时为 2.6 s/step，但后续预热后
+  合成 benchmark 为 0.282 s/step（local Gaussian 0.334 s/step），真实 partial
+  数据 overfit 约 0.48–0.51 s/step，
+  trainer 日志约 0.3–0.46 s/step；该单次 shape test 测量不代表稳定吞吐，不能用于排期。
+- 完整 train split 有 19,038 个窗口：batch 4 下约 4,760 step/epoch，按实测
+  0.28–0.48 s/step 约 22–38 min/epoch；完整 80 epoch 约 30–51 h train 时间，
+  再加 validation。之前 11 天的估计已作废；全量数据 I/O 仍需实测，DDP 的必要性
+  重新评估。
 
 ## 分阶段建议
 
@@ -25,12 +30,13 @@
    - 先用代表性子集 + 正确的时间 val split 做 20–30 epoch 的 pilot，确认：
      数据读取吞吐、训练稳定性、val 指标随 epoch 的变化、是否需要调整学习率/epoch。
    - 候选规模（待 val 数据可用后决定）：
-     - 500 事件（约 1,500 窗口）：约 375 step/epoch、约 16 min/epoch（单卡）；
-     - 1,254 事件（2018 年 1–6 月两个下载块，约 3,762 窗口）：约 941 step/epoch、约 41 min/epoch。
+     - 500 事件（约 1,500 窗口）：约 375 step/epoch、约 1.8–3.0 min/epoch（单卡）；
+     - 1,254 事件（2018 年 1–6 月两个下载块，约 3,762 窗口）：约 941 step/epoch、约 4.4–7.5 min/epoch。
    - 已准备 `configs/pilot_stage_a.yaml`：20 epoch、`max_val_windows: 256`、
      `early_stopping_patience: 6`；数据为 2018 Jan-Apr random train block +
-     2019 Jan-Jun storm val block（partial official val）。按 2.6 s/step 估算约 6 h
-     单卡；等待 val block 落盘和 manifest 后先做真实数据 SIGUSR1 恢复验收，再决定
+     2019 Jan-Jun storm val block（partial official val）。按 0.28–0.48 s/step 估算
+     20 epoch 约 0.6–1.1 h 单卡（再加 validation）；等待 val block 落盘和 manifest
+     后先做真实数据 SIGUSR1 恢复验收，再决定
      是否使用 `run --bg`。
    - pilot 通过后再决定完整训练：可以降低 epoch、保持 `run --bg` 单卡可恢复训练，
      或后续补 DDP 多卡支持来压缩 wall-clock。

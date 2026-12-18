@@ -203,11 +203,15 @@ and CSI/POD/SUCR/BIAS at the SEVIR thresholds (16, 74, 133, 160, 181, 219,
 using `>=`); thresholds with zero support within a lead are reported as null.
 
 Measured on one RTX 5090 (32 GB), 384x384, AMP, including the optional
-reconstruction branch: batch 4 peaks at about 25.7 GB and takes about 2.6 s per
-optimizer step after cuDNN warm-up; batch 2 peaks at about 12.9 GB.  The full
-19,038-window train split at batch 4 is therefore about 3.4 h per epoch; a
-complete 80-epoch run on one GPU is a multi-day job.  Plan the experiment
-schedule accordingly (subset, shorter run, or multi-GPU support later).
+reconstruction branch: batch 4 peaks at about 25.7 GB.  A first one-shot shape
+test reported about 2.6 s per optimizer step, but a warmed synthetic benchmark
+measures 0.282 s/step (0.334 s/step for the local Gaussian model), real
+partial-data overfit about 0.48–0.51 s/step, and
+trainer logs about 0.3–0.46 s/step.  The full 19,038-window train split at batch
+4 (4,760 steps/epoch) is therefore roughly 22–38 min per epoch, or 30–51 h of
+training for 80 epochs plus validation.  The earlier 11-day estimate is
+superseded; full-data I/O still needs to be measured, and DDP should be
+re-evaluated rather than assumed necessary.
 
 A prepared Stage A pilot config is `configs/pilot_stage_a.yaml` (20 epochs,
 256-window validation subset, early stopping patience 6).  It assumes the 2018

@@ -31,7 +31,7 @@
 - 自动 resume：同一输出目录、同一 config（含 CLI override）和同一数据 hash 才能加载；不一致直接报错，避免不同实验混用。
 - SIGUSR1：handler 只设置标志，训练循环在安全点保存并退出；同一命令重新启动即可继续。`run --bg` 前仍需按管理员规则做一次完整恢复验收。
 - 模型选择用 validation 的 masked forecast MSE+MAE（normalized scale）；最终评估脚本按 lead time 在 encoded scale 上汇报 pooled MSE/MAE。
-- 384×384、单卡 RTX 5090（32 GB）实测：默认模型 9.24M 参数；batch 4 + AMP + reconstruction 峰值约 25.7 GB，稳定后约 2.6 s/step；batch 2 峰值约 12.9 GB。全量 train split 19,038 个窗口、batch 4 约 3.4 h/epoch，完整 80 epoch 是数天量级任务。
+- 384×384、单卡 RTX 5090（32 GB）：默认模型 9.24M 参数；batch 4 + AMP + reconstruction 峰值约 25.7 GB。首次一次性 shape test 的 B=4 计时为 2.6 s/step，但预热后的合成 benchmark 为 0.282 s/step（local Gaussian 0.334 s/step），真实 partial 数据 overfit 约 0.48–0.51 s/step，trainer 日志约 0.3–0.46 s/step；2.6 s 不是稳定吞吐。全量 train split 19,038 窗口、batch 4（4,760 step/epoch）按实测约 22–38 min/epoch，80 epoch 约 30–51 h train + validation；全量 I/O 仍需实测，之前基于 2.6 s 的 11 天估计已作废。
 
 ## 4. 待 M3/M4 决定的问题
 

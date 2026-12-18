@@ -169,3 +169,17 @@ Git）；通过规划中的 Test F，说明数据/mask/decoder/rollout 链路在
 - forecast NLL 从 0.04880 降到 -1.17761，forecast MSE 从 0.06523 降到 0.01372；
 - 这通过 M3_PLAN 中的“小批次 overfit 在 NLL+KL 下仍能降低 loss”检查。负 NLL
   来自较小的预测方差，是正常的高斯似然数值；仍是调试结果，不是泛化结果。
+
+## 2026-12-18：稳态 step benchmark
+
+`scripts/benchmark_step.py` 使用随机输入、batch 4、384×384、AMP、3 步 warmup、
+10 步计时（单卡 RTX 5090）：
+
+- deterministic Stage A：0.282 s/step（min=max=0.282），peak_alloc 20.16 GB；
+- local Gaussian：0.334 s/step（min=0.333，max=0.334），peak_alloc 22.87 GB；
+- 作为对照，真实 partial 数据上的 deterministic overfit 100 steps 平均约
+  0.48 s/step（含 DataLoader），local overfit 约 0.51 s/step。
+
+因此先前一次性 shape test 的 2.6 s/step 不代表稳定吞吐，README/EXPERIMENT_PLAN/
+DECISIONS 中的 3.4 h/epoch、11 天等排期估计已修正为约 22–38 min/epoch（train）。
+全量数据真实 I/O 和 validation 成本仍需在完整 manifest 上实测。
