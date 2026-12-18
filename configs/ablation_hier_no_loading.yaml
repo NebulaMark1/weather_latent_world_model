@@ -1,0 +1,4 @@
+extends: hierarchical_rssm.yaml
+
+model:
+  use_global_loading: false

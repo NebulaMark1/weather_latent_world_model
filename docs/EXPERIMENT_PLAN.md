@@ -78,4 +78,5 @@
 - M5：Gaussian/ensemble CRPS、mixture Gaussian NLL、coverage、variogram 指标和
   MC evaluator 已实现；local/hierarchical debug checkpoint 的小规模 MC smoke 通过。
   完整 val/test 的 MC=20 评估、reliability curve、Energy Score、uncertainty
-  diagnostics 和消融实验仍待完成，当前测试总数 56。
+  diagnostics 和消融正式训练仍待完成；VIL-only、K=4/16、no-reconstruction、
+  no-loading 消融配置已准备。当前测试总数 57。

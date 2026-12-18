@@ -1,0 +1,4 @@
+extends: hierarchical_rssm.yaml
+
+model:
+  global_factor_dim: 4

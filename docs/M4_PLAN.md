@@ -14,6 +14,8 @@ split；本文件只是实现/管线验证。
 - Loading prior：`LoadingPrior(s_prev) -> [B, C, H, W, K]`；posterior：
   `LoadingPosterior(concat(s_prev, e_t))`。两个 loading network 独立，最后一层
   小初始化。
+- 配置 `model.use_global_loading: false` 可用于消融：loading 置零，global factor
+  仍采样并参与 global KL，但不通过 loading 影响 local z。
 - 观测步：
 
 ```text

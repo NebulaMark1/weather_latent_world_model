@@ -1,0 +1,5 @@
+extends: deterministic.yaml
+
+# Same events as the multimodal manifest, but the encoder sees VIL only.
+data:
+  input_modalities: [vil]

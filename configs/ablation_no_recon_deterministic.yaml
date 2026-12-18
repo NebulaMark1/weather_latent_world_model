@@ -1,0 +1,4 @@
+extends: deterministic.yaml
+
+model:
+  reconstruction: false

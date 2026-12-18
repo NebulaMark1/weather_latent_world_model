@@ -1,0 +1,4 @@
+extends: local_rssm.yaml
+
+data:
+  input_modalities: [vil]

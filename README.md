@@ -40,8 +40,9 @@ The staged compute/experiment plan is in
   data.  See [docs/M4_PLAN.md](docs/M4_PLAN.md).
 - **Milestone 5 (probabilistic evaluation and ablations)**: Gaussian mixture NLL,
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte
-  Carlo evaluator are implemented.  Formal M3/M4/M5 training, full val/test
-  evaluation and ablation experiments remain pending.  See
+  Carlo evaluator are implemented, and ablation configs are prepared.  Formal
+  M3/M4/M5 training, full val/test evaluation and ablation runs remain pending.
+  See
   [docs/M5_PLAN.md](docs/M5_PLAN.md).
 
 ## Environment
@@ -278,7 +279,8 @@ The default MC count is the checkpoint config's `evaluation.mc_samples`
 subset.  Metric definitions and pending reliability/energy/diagnostic work are
 in [docs/M5_PLAN.md](docs/M5_PLAN.md).  Ablation training runs (Model A/B/C,
 VIL-only, K variants, no-loading/reconstruction variants) remain to be run on
-the complete data.
+the complete data; their configs are listed in
+[docs/ABLATIONS.md](docs/ABLATIONS.md).
 
 ## Tests
 

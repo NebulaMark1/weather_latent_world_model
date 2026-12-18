@@ -291,6 +291,7 @@ class HierarchicalGaussianWorldModel(nn.Module):
         input_frames: int = 13,
         forecast_frames: int = 12,
         reconstruction: bool = True,
+        use_global_loading: bool = True,
     ) -> None:
         super().__init__()
         self.encoder = encoder
@@ -306,6 +307,18 @@ class HierarchicalGaussianWorldModel(nn.Module):
         self.input_frames = int(input_frames)
         self.forecast_frames = int(forecast_frames)
         self.reconstruction = bool(reconstruction)
+        self.use_global_loading = bool(use_global_loading)
+
+    def _zero_loading(self, s_prev: torch.Tensor) -> torch.Tensor:
+        return s_prev.new_zeros(
+            (
+                s_prev.shape[0],
+                s_prev.shape[1],
+                s_prev.shape[2],
+                s_prev.shape[3],
+                self.global_dim,
+            )
+        )
 
     def forward(
         self,
@@ -341,8 +354,12 @@ class HierarchicalGaussianWorldModel(nn.Module):
             q_mu, q_logvar = self.posterior(s, e[:, :, step])
             p_g_mu, p_g_logvar = self.global_prior(s)
             q_g_mu, q_g_logvar = self.global_posterior(s, e[:, :, step])
-            p_loading = self.loading_prior(s)
-            q_loading = self.loading_posterior(s, e[:, :, step])
+            if self.use_global_loading:
+                p_loading = self.loading_prior(s)
+                q_loading = self.loading_posterior(s, e[:, :, step])
+            else:
+                p_loading = self._zero_loading(s)
+                q_loading = p_loading
             kl = hierarchical_gaussian_kl(
                 q_mu,
                 q_logvar,
@@ -383,7 +400,10 @@ class HierarchicalGaussianWorldModel(nn.Module):
         for _ in range(self.forecast_frames):
             p_g_mu, p_g_logvar = self.global_prior(s_future)
             p_mu, p_logvar = self.prior(s_future)
-            p_loading = self.loading_prior(s_future)
+            if self.use_global_loading:
+                p_loading = self.loading_prior(s_future)
+            else:
+                p_loading = self._zero_loading(s_future)
             g = (
                 reparameterize(p_g_mu, p_g_logvar)
                 if sample
@@ -452,7 +472,10 @@ class HierarchicalGaussianWorldModel(nn.Module):
         for _ in range(steps):
             p_g_mu, p_g_logvar = self.global_prior(s)
             p_mu, p_logvar = self.prior(s)
-            p_loading = self.loading_prior(s)
+            if self.use_global_loading:
+                p_loading = self.loading_prior(s)
+            else:
+                p_loading = self._zero_loading(s)
             g = reparameterize(p_g_mu, p_g_logvar) if sample else p_g_mu
             p_mu_cond = p_mu + torch.einsum(
                 "bchwk,bk->bchw", p_loading, g
@@ -605,6 +628,7 @@ def build_hierarchical_gaussian_model(
         input_frames=int(model.get("input_frames", 13)),
         forecast_frames=int(model.get("forecast_frames", 12)),
         reconstruction=bool(model.get("reconstruction", True)),
+        use_global_loading=bool(model.get("use_global_loading", True)),
     )
 
 

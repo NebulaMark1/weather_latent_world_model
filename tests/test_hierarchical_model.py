@@ -25,7 +25,9 @@ from sevir_hwlm.models.world_model import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _hierarchical_model(channels: int = 32, k: int = 4) -> HierarchicalGaussianWorldModel:
+def _hierarchical_model(
+    channels: int = 32, k: int = 4, use_global_loading: bool = True
+) -> HierarchicalGaussianWorldModel:
     return HierarchicalGaussianWorldModel(
         encoder=ObservationEncoder(
             modalities=("vil", "ir069", "ir107"),
@@ -73,6 +75,7 @@ def _hierarchical_model(channels: int = 32, k: int = 4) -> HierarchicalGaussianW
         global_dim=k,
         input_frames=13,
         forecast_frames=12,
+        use_global_loading=use_global_loading,
     )
 
 
@@ -203,3 +206,26 @@ def test_hierarchical_builder_and_stage_a_loading() -> None:
     missing = load_stage_a_weights(tiny, det.state_dict())
     assert missing
     assert any("global" in key or "loading" in key or "logvar" in key for key in missing)
+
+
+def test_hierarchical_no_global_loading_ablation() -> None:
+    torch.manual_seed(0)
+    model = _hierarchical_model(use_global_loading=False)
+    vil = torch.randn(1, 1, 13, 32, 32)
+    ir069 = torch.randn(1, 1, 13, 32, 32)
+    ir107 = torch.randn(1, 1, 13, 32, 32)
+    out = model(vil, ir069, ir107)
+    target = torch.rand(1, 12, 1, 32, 32)
+    mask = torch.ones_like(target, dtype=torch.bool)
+    loss = masked_gaussian_nll(
+        out["pred_mean"], out["pred_logvar"], target, mask
+    )
+    loss = loss + 0.001 * out["kl_total"].mean()
+    loss.backward()
+    for component in ("loading_prior", "loading_posterior"):
+        grads = [
+            p.grad
+            for p in getattr(model, component).parameters()
+            if p.grad is not None
+        ]
+        assert not any(g.abs().sum() > 0 for g in grads), component

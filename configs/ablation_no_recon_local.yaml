@@ -1,0 +1,4 @@
+extends: local_rssm.yaml
+
+model:
+  reconstruction: false

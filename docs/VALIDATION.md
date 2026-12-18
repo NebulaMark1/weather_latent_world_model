@@ -215,3 +215,10 @@ DECISIONS 中的 3.4 h/epoch、11 天等排期估计已修正为约 22–38 min/
 - 覆盖率在 2 个 MC samples 下没有统计意义（仅验证 pipeline），默认配置会用
   20 samples；完整 val/test 的 MC 评估、reliability curve、Energy Score、
   uncertainty diagnostics 和消融实验仍待完成。
+
+## 2026-12-18：消融配置与 no-loading 分支
+
+新增 VIL-only、K=4/16、no-reconstruction、no-global-loading 配置，并验证
+`build_world_model` 能按预期构建模型（VIL-only encoder 只有一个 modality，K 和
+loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在反向传播中
+不接收梯度。当前 57 个 pytest 全部通过；正式消融训练仍依赖完整数据。

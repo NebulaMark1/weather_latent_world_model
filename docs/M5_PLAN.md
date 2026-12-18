@@ -33,7 +33,10 @@
   输出 deterministic metrics、threshold metrics、mixture/mean-component NLL、
   ensemble/Gaussian-mean CRPS、coverage 和 variogram score；默认 batch size 1
   以控制显存，并记录 MC 样本数。
-- 当前 56 个 pytest 通过。
+- 消融配置已准备：A/B/C 主配置、VIL-only deterministic/local/hierarchical、
+  global K=4/16、no reconstruction、no global loading；清单见
+  `docs/ABLATIONS.md`。`model.use_global_loading: false` 分支已有测试。
+- 当前 57 个 pytest 通过。
 - 小规模 smoke：
   - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、
     ensemble CRPS=0.2655、variogram=295.7（n_pairs=672）；
@@ -45,7 +48,8 @@
 
 - 在 Stage A/Local/Hierarchical 正式 checkpoint 上用固定 val/test 做完整
   MC=20 评估；当前全量 MC 评估可能较慢，需要确认吞吐/子集规模。
-- 消融：Model A/B/C、VIL-only、不同 K、去掉 reconstruction/loading、模态缺失等。
+- 消融正式训练：Model A/B/C、VIL-only、不同 K、去掉 reconstruction/loading；
+  模态缺失输入测试尚待实现。
 - Uncertainty diagnostics：local variance maps、global factor variance、loading
   maps、global covariance contribution、误差—不确定性关系和可视化。
 - Reliability curve、Energy Score（可选）和最终论文级表格/图。
