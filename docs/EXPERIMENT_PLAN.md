@@ -78,7 +78,8 @@
   正式 2019-val pilot。该内部 pilot 已完成 20 epochs（best epoch 20，
   val_total=0.03248、val MSE=0.00381、val MAE=0.02867）；随后在 321 个内部
   val windows 上评估得到 encoded MSE=244.41、MAE=7.239、CSI16=0.7539。
-  Stage A 正式 2019-val pilot 已提交 background job 1275（2h）。
+  Stage A 正式 2019-val pilot 最初提交 background job 1275，因 background
+  队列被长期占用未启动；已改为 debug job 1277（1h30m）运行。
 - 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
   （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
   正式 pilot 仍会按同一命令/输出目录监控。

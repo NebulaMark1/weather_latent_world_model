@@ -30,7 +30,8 @@ The staged compute/experiment plan is in
   16-window overfit test, and a one-epoch real-data debug training+eval run
   passed.  A 20-epoch real-data debug-split schedule pilot also completed;
   an internal 2018-val pilot completed, and the official Stage A pilot on the
-  2018-train/2019-val staged split has been launched (background job 1275).
+  2018-train/2019-val staged split is running as debug job 1277 (background
+  queue was starved by long-running jobs).
 - **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
   and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
   weight initialization, and trainer support are implemented.  CPU tests pass,

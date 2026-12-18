@@ -442,11 +442,12 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   - test 181 events / 543 windows（同一 block 的 test 部分，pilot 未使用）；
   - train-only IR stats：ir069 mean=-38.0361/std=11.3178，ir107
     mean=-20.1910/std=23.1612；
-- 已提交 Stage A 正式 pilot：background job **1275**，2h，配置
+- 已提交 Stage A 正式 pilot：最初 background job **1275**，2h；因 background
+  队列被长期占用，已取消排队中的 1275 并改为 debug job **1277**（1h30m），配置
   `configs/pilot_stage_a.yaml`，manifest
   `/data4/liaozheyu/data/sevir/manifests/dev_official_pilot`，日志
-  `outputs/slurm/slurm-1275.out`。
-- official pilot job 当前因集群 GPU 全部被占用而排队；数据下载队列在原 2019
+  `outputs/slurm/stage-a-official-debug.log`。
+- 数据下载队列在原 2019
   val block 完成后，进入 2018 Jan-Jun storm train block 时遇到一次 transient
   `requests.head` ConnectionError 并退出。已确认无残留 downloader，随后用
   `download_all_v3.sh` 带 10 次重试、从该 block 重新启动 tmux
