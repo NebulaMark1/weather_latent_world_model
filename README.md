@@ -189,6 +189,10 @@ directory and saves optimizer/scheduler/RNG state, run metadata, and
 `metrics.jsonl`.  It handles SIGUSR1 by setting a flag, saving at the next safe
 point, and exiting; the same command can continue from the saved state.
 
+The evaluator reports pooled per-lead masked MSE/MAE on the encoded VIL scale
+and CSI/POD/SUCR/BIAS at the SEVIR thresholds (16, 74, 133, 160, 181, 219,
+using `>=`); thresholds with zero support within a lead are reported as null.
+
 Measured on one RTX 5090 (32 GB), 384x384, AMP, including the optional
 reconstruction branch: batch 4 peaks at about 25.7 GB and takes about 2.6 s per
 optimizer step after cuDNN warm-up; batch 2 peaks at about 12.9 GB.  The full

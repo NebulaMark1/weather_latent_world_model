@@ -20,6 +20,10 @@ from sevir_hwlm.metrics.deterministic import (  # noqa: E402
     finalize_regression_metrics,
     masked_regression_sums,
 )
+from sevir_hwlm.metrics.thresholds import (  # noqa: E402
+    finalize_threshold_metrics,
+    threshold_counts,
+)
 from sevir_hwlm.models.world_model import build_deterministic_model  # noqa: E402
 from sevir_hwlm.trainers.checkpoint import load_torch_state  # noqa: E402
 
@@ -88,6 +92,12 @@ def main() -> None:
     squared = [0.0] * n_leads
     absolute = [0.0] * n_leads
     counts = [0.0] * n_leads
+    thresholds = [float(t) for t in cfg.get("evaluation", {}).get(
+        "thresholds", [16, 74, 133, 160, 181, 219]
+    )]
+    th_hits = [[0.0] * n_leads for _ in thresholds]
+    th_misses = [[0.0] * n_leads for _ in thresholds]
+    th_false_alarms = [[0.0] * n_leads for _ in thresholds]
     n_windows = 0
     t0 = time.time()
     with torch.no_grad():
@@ -113,15 +123,27 @@ def main() -> None:
                 squared[k] += float(stats["squared_error"][k].item())
                 absolute[k] += float(stats["absolute_error"][k].item())
                 counts[k] += float(stats["count"][k].item())
+            th_stats = threshold_counts(
+                pred, target, mask, thresholds=thresholds, scale=254.0
+            )
+            for ti, entry in enumerate(th_stats):
+                for k in range(n_leads):
+                    th_hits[ti][k] += float(entry["hits"][k].item())
+                    th_misses[ti][k] += float(entry["misses"][k].item())
+                    th_false_alarms[ti][k] += float(entry["false_alarms"][k].item())
             n_windows += int(pred.shape[0])
 
     metrics = finalize_regression_metrics(squared, absolute, counts)
+    threshold_metrics = finalize_threshold_metrics(
+        th_hits, th_misses, th_false_alarms, thresholds
+    )
     record = {
         "checkpoint": str(checkpoint_path),
         "split": args.split,
         "n_windows": n_windows,
         "amp": use_amp,
         "metrics": metrics,
+        "threshold_metrics": threshold_metrics,
         "elapsed_sec": time.time() - t0,
     }
     out_path = Path(

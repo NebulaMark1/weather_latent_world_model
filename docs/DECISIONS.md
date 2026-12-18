@@ -38,4 +38,5 @@
 - KL 的 reduction/normalization 与 β：local latent 约 29.5 万维，直接在 latent 维求和会很大，需要在 M3 开始时先定清楚。
 - 为保持层级 KL 的解析式，local conditional 的 logvar 不应依赖 `g_t`；只让均值通过 `B_t g_t` 依赖。若想让 variance 也依赖 g，需要改成 MC 估计。
 - Decoder 只吃 `z_t` 是当前的有意选择；以后可做 `(s_t, z_t)` 的消融。
-- CSI/POD/SUCR/BIAS 等阈值指标、CRPS、Variogram Score、uncertainty diagnostics 属于 M5，尚未实现。
+- CSI/POD/SUCR/BIAS 阈值指标已提前在 `sevir_hwlm/metrics/thresholds.py` 实现并接入
+  `scripts/evaluate.py`；CRPS、Variogram Score、uncertainty diagnostics 仍属于 M5，尚未实现。
