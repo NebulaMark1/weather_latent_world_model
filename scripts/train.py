@@ -18,6 +18,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/deterministic.yaml")
     parser.add_argument("--output-dir", default=None)
+    parser.add_argument("--manifest-dir", default=None)
+    parser.add_argument("--ir-stats-path", default=None)
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--num-workers", type=int, default=None)
@@ -50,6 +52,10 @@ def main() -> None:
         training["log_every_steps"] = args.log_every_steps
     if args.no_amp:
         training["amp"] = False
+    if args.manifest_dir is not None:
+        cfg["data"]["manifest_dir"] = args.manifest_dir
+    if args.ir_stats_path is not None:
+        cfg["data"]["ir_stats_path"] = args.ir_stats_path
 
     output_dir = args.output_dir or str(
         ROOT / "outputs" / Path(args.config).stem

@@ -10,7 +10,8 @@ with *local* (per-location diagonal) and *global* (shared low-rank stochastic
 factor) uncertainty improves probabilistic nowcasting over deterministic and
 local-only models.  The design follows
 [Weather_Latent_World_Model.md](Weather_Latent_World_Model.md); that document is
-the authoritative specification.
+the authoritative specification.  Implementation choices and measured compute
+are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Status
 
@@ -140,6 +141,20 @@ range requests:
 ```
 
 Use `--only-splits train` or `--include <substring>` to stage the download.
+
+For staged experiments, build a manifest restricted to files that are already
+on disk:
+
+```bash
+~/venv/bin/python scripts/make_subset_manifest.py --config configs/base.yaml \
+  --out-dir /data4/liaozheyu/data/sevir/manifests/dev_block --present
+~/venv/bin/python scripts/compute_ir_stats.py --config configs/base.yaml \
+  --manifest /data4/liaozheyu/data/sevir/manifests/dev_block/events.csv \
+  --present-only --out /data4/liaozheyu/data/sevir/manifests/dev_block/ir_stats.json
+```
+
+Then pass `--manifest-dir` and `--ir-stats-path` to `scripts/train.py` for a
+smoke run on that subset.  Do not use such a subset for final reported results.
 
 ## Deterministic baseline (Milestone 2)
 

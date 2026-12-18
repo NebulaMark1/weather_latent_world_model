@@ -1,0 +1,41 @@
+# 实现决策记录
+
+本文件记录把 `Weather_Latent_World_Model.md` 落成代码时做的关键技术选择，便于后续实验一致性和论文写作。日期：2026-12-18。
+
+## 1. 数据协议
+
+- 三模态事件：要求 VIL、IR069、IR107 三个 modality 都存在；IR 数据从 2018-01-19 才开始，因此多模态实验从 2018 开始。
+- 重复事件：同一 event id 在同一 modality 有重复 catalog 行时，整条 event 剔除（与官方 `SEVIRSequence` 一致）。当前 manifest 为 12,824 个事件。
+- 时间切分：train < 2019-01-01，val 2019-01-01..2019-05-31，test ≥ 2019-06-01；按 event 起始时间，窗口不跨 split。保留 `--split-mode official`（2019-06-01 前 train，之后 test）用于对齐官方基线。
+- 窗口：默认官方 3 个窗口，起点 0/12/24；配置可切换到全部 25 个窗口。当前窗口数 38,472。
+- VIL：255 = missing，有效值 /254；缺失像素填 0 并进入 mask。
+- IR：int16 最小值 -32768 = missing；有效值按官方 1e-2 因子转成 °C，再用训练集 valid pixels 的 mean/std 标准化。
+- IR 输入按 bilinear 从 192×192 放大到 384×384，mask 用 nearest；原始分辨率信息保留在 manifest。
+- 数据返回所有 validity mask，但 v1 encoder 使用 1 通道零填充输入（按规划）；额外 mask 输入通道留作消融。
+
+## 2. Stage A 确定性模型
+
+- 状态布局与规划一致：`s_t` 为 ConvGRU 确定性状态，`z_t` 为 128×48×48 latent。
+- 为了让 13 帧之后的 12 步真正可 rollout，同时给 M3/M4 一个公平对照，Stage A 使用**确定性 prior/posterior mean network**：posterior 输入 `(s_{t-1}, e_t)`，prior 只输入 `s_{t-1}`；未来 12 步只用 prior 和 ConvGRU，不调用 observation encoder。
+- Stage A 没有 KL；prior 由 12 步未来 forecast loss 训练，posterior 由 reconstruction 和 future forecast 共同训练。M3 将把这两个 mean network 扩展为带方差的 Gaussian prior/posterior。
+- Observation encoder：三模态各自独立 causal 3D CNN，时间卷积左 pad 2、右 pad 0；每个时刻做 GAP 后经 MLP 得 modality weights，softmax 加权融合。
+- 因果性细节：3D encoder 里的 GroupNorm 必须按时间片独立归一化，否则一个普通 5D GroupNorm 会混入未来帧；代码中实现为 `PerTimeGroupNorm3d`。
+- Decoder：只以 `z_t` 为输入、无历史高分辨率 skip、未来各步共享参数；通道/分辨率按规划（128@96 → 64@192 → 32@384 → 1@384）。目前输出均值，logvar head 留给 M3。
+- Loss：forecast 使用 mask-aware MSE + MAE；历史 VIL reconstruction 使用相同确定性 loss、权重 0.1 且可关闭。归约方式是每帧先对 valid pixel 平均，再对 valid frame 平均。
+- 训练在 normalized VIL scale（[0,1]）上算 loss；评估把预测乘回 254 后在 encoded scale 上报 MSE/MAE。
+
+## 3. 训练、恢复与评估
+
+- AdamW、lr 1e-4、weight decay 1e-5、5 epoch warmup + cosine、gradient clip 1.0、AMP fp16、batch 4。
+- 训练数据顺序由 epoch-seeded permutation 产生，支持 mid-epoch resume；checkpoint 保存 model/optimizer/scheduler/scaler/RNG/epoch/batch/global step/best metric/config 以及 manifest 数据 hash，并原子写 `latest.pt`/`best.pt`。
+- 自动 resume：同一输出目录、同一 config（含 CLI override）和同一数据 hash 才能加载；不一致直接报错，避免不同实验混用。
+- SIGUSR1：handler 只设置标志，训练循环在安全点保存并退出；同一命令重新启动即可继续。`run --bg` 前仍需按管理员规则做一次完整恢复验收。
+- 模型选择用 validation 的 masked forecast MSE+MAE（normalized scale）；最终评估脚本按 lead time 在 encoded scale 上汇报 pooled MSE/MAE。
+- 384×384、单卡 RTX 5090（32 GB）实测：默认模型 9.24M 参数；batch 4 + AMP + reconstruction 峰值约 25.7 GB，稳定后约 2.6 s/step；batch 2 峰值约 12.9 GB。全量 train split 19,038 个窗口、batch 4 约 3.4 h/epoch，完整 80 epoch 是数天量级任务。
+
+## 4. 待 M3/M4 决定的问题
+
+- KL 的 reduction/normalization 与 β：local latent 约 29.5 万维，直接在 latent 维求和会很大，需要在 M3 开始时先定清楚。
+- 为保持层级 KL 的解析式，local conditional 的 logvar 不应依赖 `g_t`；只让均值通过 `B_t g_t` 依赖。若想让 variance 也依赖 g，需要改成 MC 估计。
+- Decoder 只吃 `z_t` 是当前的有意选择；以后可做 `(s_t, z_t)` 的消融。
+- CSI/POD/SUCR/BIAS 等阈值指标、CRPS、Variogram Score、uncertainty diagnostics 属于 M5，尚未实现。

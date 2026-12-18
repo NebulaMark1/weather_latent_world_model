@@ -28,6 +28,11 @@ def main() -> None:
         "--modalities", nargs="+", default=["ir069", "ir107"], choices=["ir069", "ir107"]
     )
     parser.add_argument("--max-events", type=int, default=None)
+    parser.add_argument(
+        "--present-only",
+        action="store_true",
+        help="skip events whose IR files are not on disk yet",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
@@ -37,12 +42,19 @@ def main() -> None:
     manifest_path = Path(args.manifest or Path(data["manifest_dir"]) / "events.csv")
     events = pd.read_csv(manifest_path, parse_dates=["time_utc"])
     events = events[events["split"] == args.split].reset_index(drop=True)
+    root = Path(data["root"])
+    if args.present_only:
+        present = pd.Series(True, index=events.index)
+        for m in args.modalities:
+            present &= events[f"{m}_file"].astype(str).map(
+                lambda rel: (root / rel).is_file()
+            )
+        events = events[present].reset_index(drop=True)
     if args.max_events is not None and len(events) > args.max_events:
         events = events.sample(n=args.max_events, random_state=args.seed).reset_index(drop=True)
     if len(events) == 0:
         raise ValueError(f"no events for split={args.split!r} in {manifest_path}")
 
-    root = Path(data["root"])
     scale = float(data.get("ir_scale", IR_DEFAULT_SCALE))
     acc = {m: {"count": 0, "sum": 0.0, "sum_sq": 0.0} for m in args.modalities}
     handles: dict[str, h5py.File] = {}
