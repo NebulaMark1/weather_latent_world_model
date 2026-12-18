@@ -67,7 +67,9 @@
   2019 Jan-Jun val/test block；IR069（729 events）、IR107（728 events）和
   VIL（851 events）文件均已完整下载并检查通过；正式 pilot manifest 已生成
   （train 537 / val 431 / test 181 events，3447 windows），train-only IR stats
-  已计算。
+  已计算。原下载队列在进入 2018 Jan-Jun storm train block 时遇到一次 transient
+  ConnectionError 并退出；已用带重试的 `download_all_v3.sh` 从该 block 重启，
+  当前下载 3 个文件共约 11.7 GB。
 - M2：真实 16 窗口 overfit 和一轮真实 debug split 训练→评估已完成（partial VIL，
   debug split，非正式结果）；另跑完 20-epoch debug-split 调度 pilot（完整
   warmup+cosine、960 steps、无发散）。为利用等待时间，另建 2018 内部

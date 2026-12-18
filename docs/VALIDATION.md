@@ -446,3 +446,9 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   `configs/pilot_stage_a.yaml`，manifest
   `/data4/liaozheyu/data/sevir/manifests/dev_official_pilot`，日志
   `outputs/slurm/slurm-1275.out`。
+- official pilot job 当前因集群 GPU 全部被占用而排队；数据下载队列在原 2019
+  val block 完成后，进入 2018 Jan-Jun storm train block 时遇到一次 transient
+  `requests.head` ConnectionError 并退出。已确认无残留 downloader，随后用
+  `download_all_v3.sh` 带 10 次重试、从该 block 重新启动 tmux
+  `sevir-download`；日志 `download_all_resume.log`，当前下载
+  IR069/IR107 各约 3.01 GB、VIL 5.73 GB。
