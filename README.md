@@ -39,8 +39,9 @@ The staged compute/experiment plan is in
 - **Milestone 4 (Hierarchical Gaussian RSSM)**: K=8 global factor, global
   prior/posterior, prior/posterior loading networks, analytic hierarchical KL,
   trainer and evaluator support are implemented.  Synthetic and real
-  partial-VIL debug smokes passed; formal training is pending the complete
-  data.  See [docs/M4_PLAN.md](docs/M4_PLAN.md).
+  partial-VIL debug smokes passed, and a 20-epoch hierarchical debug-split
+  pilot initialized from the local debug checkpoint completed; formal training
+  is pending the complete data.  See [docs/M4_PLAN.md](docs/M4_PLAN.md).
 - **Milestone 5 (probabilistic evaluation and ablations)**: Gaussian mixture NLL,
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte
   Carlo evaluator are implemented, and ablation configs are prepared.  Formal

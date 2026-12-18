@@ -267,3 +267,19 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   threshold-16 CSI=0.7166；local Gaussian 在 NLL/概率稳定性上通过，但确定性
   指标在这个小 debug split 上略差。两者目标函数不同，且数据/样本量很小，不能
   作为正式模型比较结论。
+
+## 2026-12-18：20-epoch Hierarchical Gaussian debug-split pilot
+
+- 从上面的 20-epoch local Gaussian debug checkpoint 初始化 hierarchical model
+  （32 个 global/loading 新 key）；同一 partial-VIL debug split、batch 4、20 epoch、
+  960 steps、KL warmup 15 epoch。
+- 完整 20 epoch 无 NaN/发散；best=epoch 19，val NLL=-3.0761，val MSE=0.00411，
+  val MAE=0.03048；epoch 20 的 val NLL=-3.0760，MSE=0.00411，MAE=0.03026。
+  epoch 20 的 KL：total per-dim=0.1270、global KL=0.5053、local per-dim=0.1275。
+- evaluate.py 复算：encoded MSE=264.85、MAE=7.738、NLL=-3.0752、global KL=0.5049、
+  local KL per-dim=0.12739；threshold=16 的 overall CSI=0.6958、POD=0.8790、
+  SUCR=0.7695、BIAS=1.142。
+- 同一 debug split 上，local Gaussian 为 NLL=-2.5620、MSE=284.44；hierarchical
+  在这个小 debug split 上 NLL/MSE/CSI 均优于 local，但仍差于 deterministic 的
+  MSE=243.95/CSI=0.7166。global KL 从 0.054 增至 0.505，说明 global 分支在训练，
+  但 loading map/global covariance 诊断尚未导出。以上均非正式结果。

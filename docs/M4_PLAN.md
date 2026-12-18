@@ -76,6 +76,10 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
   val forecast NLL=-0.8567，val MSE=0.01374，val MAE=0.10297，
   val KL total per-dim=0.2863；全部有限。evaluate.py 复算 NLL=-0.85670，
   global KL=0.1089，local KL per-dim=0.28647。
+- 2026-12-18 后续 20-epoch hierarchical debug-split pilot（从 20-epoch local
+  debug checkpoint 初始化）：val NLL=-3.0761（best epoch 19）、val MSE=0.00411、
+  val MAE=0.03048；epoch 20 global KL=0.505、total per-dim=0.127。此 split 上
+  优于 local（NLL=-2.5620、MSE=284.44），仍非正式结果。
 
 ## 仍待完成
 
