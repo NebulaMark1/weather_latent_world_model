@@ -401,3 +401,12 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   - 缺失 IR107：MSE=298.53、MAE=7.875、CSI16=0.6859。
 - VIL input 缺失时明显退化；IR input 缺失在此小样本上影响很小。结果仅用于验证
   modality-mask 评估路径，正式缺失模态实验待正式 checkpoint 和完整 val/test。
+
+## 2026-12-18：2019 val IR107 文件检查
+
+- 2019 Jan-Jun val block 的 IR107 文件完成（2,630,036,592 bytes）并通过
+  `check_raw_file.py`：
+  - shape `(728, 192, 192, 49)` int16；
+  - 728 行 catalog、id 顺序和 file_index 一致；
+  - 抽查 8 个事件，missing=0，数值范围约 -84.68..46.63 °C；
+- 2019 VIL 文件（6.15 GB）已开始下载；正式 pilot manifest 仍需该文件。
