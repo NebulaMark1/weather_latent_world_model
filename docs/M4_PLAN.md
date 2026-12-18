@@ -16,6 +16,10 @@ split；本文件只是实现/管线验证。
   小初始化。
 - 配置 `model.use_global_loading: false` 可用于消融：loading 置零，global factor
   仍采样并参与 global KL，但不通过 loading 影响 local z。
+- `scripts/uncertainty_diagnostics.py` 可从 local/hierarchical checkpoint 提取
+  local/global variance、loading RMS、global covariance contribution 和 decoder
+  variance，保存 summary JSON、maps NPZ 及若干 PNG；当前按一个 validation window
+  做 case study。
 - 观测步：
 
 ```text
@@ -65,9 +69,9 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
 
 ## 验证结果（2026-12-18）
 
-- 50 个 pytest 通过；包括 hierarchical KL 的 Monte Carlo/极限测试、global/local
-  loading 全模块梯度、采样 seed、imagine 不调用 encoder、builder 与 Stage A
-  checkpoint 加载。
+- 当前 59 个 pytest 通过（M4 时为 50，后续加入 M5/诊断测试）；包括 hierarchical
+  KL 的 Monte Carlo/极限测试、global/local loading 全模块梯度、采样 seed、
+  imagine 不调用 encoder、builder 与 Stage A checkpoint 加载。
 - GPU 稳态 benchmark（随机输入，384×384，batch 4，AMP，含 reconstruction 和 KL）：
   batch 1 0.179 s/step / 6.40 GB；batch 2 0.243 s/step / 12.62 GB；
   batch 4 0.396 s/step / 24.95 GB。batch 4 在 RTX 5090 32 GB 上可运行。
@@ -82,11 +86,16 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
   数值优于 local（NLL=-2.5620、MSE=284.44），但 hierarchical 是从 local
   checkpoint 继续训练 20 epoch，累计训练量不同，因此不是受控 ablation，仍非
   正式结果。
+- 该 hierarchical debug checkpoint 的第一个 val window 诊断：local posterior
+  var mean=1.64，global posterior var mean=0.625，posterior loading RMS
+  mean=0.0309，global covariance contribution mean=0.00568；global 分支在
+  参数/KL 上活跃，但在这个 debug 模型上对边际方差的贡献很小。
 
 ## 仍待完成
 
 - Global uncertainty diagnostics：loading maps、global covariance contribution、
   loading 是否塌缩、预测误差—不确定性关系；当前已返回 global factor 样本和
-  prior/posterior global params，但尚未输出完整 loading map 诊断报告。
+  prior/posterior global params；现已增加单窗口 case-study diagnostic 脚本，
+  但完整 validation 集诊断、误差—不确定性关系仍待完成。
 - 正式 M3/M4 训练、beta/K/epoch 网格、正式 val/test 结果。
-- 完整数据下载和 Stage A official pilot（当前 VIL 文件仍在下载）。
+- 2019 val block 下载和 Stage A official pilot（完整 2018 VIL 文件已验收）。

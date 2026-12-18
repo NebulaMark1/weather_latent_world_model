@@ -33,10 +33,13 @@
   输出 deterministic metrics、threshold metrics、mixture/mean-component NLL、
   ensemble/Gaussian-mean CRPS、coverage 和 variogram score；默认 batch size 1
   以控制显存，并记录 MC 样本数。
+- `scripts/uncertainty_diagnostics.py`：单个 validation window 的 local/global
+  variance、loading RMS、global covariance contribution、decoder variance 和
+  PNG/NPZ 输出；用于 global uncertainty diagnostics 的第一版。
 - 消融配置已准备：A/B/C 主配置、VIL-only deterministic/local/hierarchical、
   global K=4/16、no reconstruction、no global loading；清单见
   `docs/ABLATIONS.md`。`model.use_global_loading: false` 分支已有测试。
-- 当前 57 个 pytest 通过。
+- 当前 59 个 pytest 通过。
 - 小规模 smoke：
   - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、
     ensemble CRPS=0.2655、variogram=295.7（n_pairs=672）；
@@ -50,6 +53,7 @@
   MC=20 评估；当前全量 MC 评估可能较慢，需要确认吞吐/子集规模。
 - 消融正式训练：Model A/B/C、VIL-only、不同 K、去掉 reconstruction/loading；
   模态缺失输入测试尚待实现。
-- Uncertainty diagnostics：local variance maps、global factor variance、loading
-  maps、global covariance contribution、误差—不确定性关系和可视化。
+- Uncertainty diagnostics：已能做单窗口 local/global variance、loading RMS、
+  global covariance contribution、decoder variance 的图/数组输出；完整 validation
+  集聚合、误差—不确定性关系和完整 loading-map 报告仍待完成。
 - Reliability curve、Energy Score（可选）和最终论文级表格/图。

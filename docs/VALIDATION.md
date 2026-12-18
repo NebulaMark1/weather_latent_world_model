@@ -287,3 +287,18 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   checkpoint 继续训练 20 epoch，累计训练量和初始化都不同，因此这不是受控
   ablation，也不能用于声称 hierarchical 优于 local；正式比较需按相同初始化/
   epoch 训练。以上均非正式结果。
+
+## 2026-12-18：Uncertainty diagnostics 工具
+
+- 新增 `sevir_hwlm/analysis/diagnostics.py`（variance、loading RMS、global
+  covariance diagonal 等）和 `scripts/uncertainty_diagnostics.py`；对
+  local/hierarchical checkpoint 的一个 validation window 计算并保存 summary JSON、
+  maps NPZ 及 PNG：local/global variance、loading RMS、global covariance
+  contribution、decoder variance。
+- hierarchical 20-epoch debug checkpoint（第一个 val window）：
+  local posterior variance mean=1.64，global posterior variance mean=0.625，
+  posterior loading RMS mean=0.0309，global covariance contribution mean=0.00568；
+  global 分支在参数/KL 日志中活跃，但在这个 debug 模型上对边际方差的贡献很小。
+- local debug checkpoint 也能运行（无 global 图/字段）；当前 59 个 pytest 通过。
+  该工具仍只做单窗口 case study，误差—不确定性关系、完整 validation 聚合和
+  完整 loading-map 报告仍待完成。
