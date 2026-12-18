@@ -74,6 +74,9 @@
 - 官方 staged val 的 VIL-only deterministic 消融（与 Stage A 同 seed/epoch）：
   MSE=505.03、MAE=9.883、CSI16=0.7470，与 multimodal Stage A
   （507.09/9.808/0.7472）几乎持平；IR 模态在该 staged 数据上增益不明显。
+- 官方 staged no-reconstruction deterministic 消融：MSE=513.20、MAE=9.866、
+  CSI16=0.7458，略差于 Stage A（507.09/9.808/0.7472）；辅助历史
+  reconstruction 有小幅帮助。
 
 ## 仍待完成
 

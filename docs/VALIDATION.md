@@ -533,3 +533,17 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   - 对比 Stage A multimodal：507.09、9.808、0.7472、0.8300、0.8822、0.9409；
 - 两者几乎持平，VIL-only 的 MSE 略低但其他指标略差；在该 staged 数据上 IR
   模态没有表现出可辨识的增益。完整 train/test 仍待验证。
+
+## 2026-12-18：正式 staged no-reconstruction 消融完成
+
+- debug job 1295 使用 `configs/pilot_no_recon_deterministic.yaml`；与 Stage A
+  相同的 staged manifest、seed、20 epochs、256-window validation 和 early stopping；
+  关闭历史 reconstruction；
+- best epoch 19；在全部 1293 val windows 上：
+  encoded MSE=513.20、MAE=9.866、threshold-16 CSI=0.7458、POD=0.8287、
+  SUCR=0.8818、BIAS=0.9398；
+- 对比 Stage A：507.09、9.808、0.7472、0.8300、0.8822、0.9409；无
+  reconstruction 略差，说明辅助历史 reconstruction 在该 staged 数据上有小幅
+  一致帮助。
+- 已提交 no-loading hierarchical staged ablation（debug job 1302，从 Stage B
+  best 初始化，用于与 Stage C 比较）。

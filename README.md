@@ -63,6 +63,9 @@ The staged compute/experiment plan is in
   90% coverage than Stage B, while full deterministic metrics still favor Stage A.
   A staged official VIL-only deterministic ablation is essentially tied with
   the multimodal Stage A on val (MSE 505.03 vs 507.09; CSI16 0.7470 vs 0.7472).
+  A staged no-reconstruction ablation is slightly worse than Stage A on every
+  val metric (MSE 513.20 vs 507.09; CSI16 0.7458 vs 0.7472).  The no-loading
+  hierarchical ablation is running.
   A first uncertainty-diagnostics script and error-uncertainty analysis are also
   implemented.  See
   [docs/M5_PLAN.md](docs/M5_PLAN.md).

@@ -55,6 +55,18 @@ deterministic 相同的 seed、20 epochs、256-window validation 和 early stopp
 staged 数据规模上 IR 模态没有得到可辨识的增益；它也与此前的内部 val 缺失模态
 结果方向一致。仍需在完整 2018 train 和正式 test 上验证。
 
+## 正式 staged no-reconstruction 消融（2026-12-18）
+
+同一官方 staged manifest 和 Stage A 训练协议，关闭历史 reconstruction：
+
+| 模型 | encoded MSE | MAE | threshold-16 CSI | POD | SUCR | BIAS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stage A multimodal（recon） | 507.09 | 9.808 | 0.7472 | 0.8300 | 0.8822 | 0.9409 |
+| No reconstruction | 513.20 | 9.866 | 0.7458 | 0.8287 | 0.8818 | 0.9398 |
+
+无 reconstruction 在各项指标上都略差；辅助历史 reconstruction 在该 staged 数据上
+有小幅但一致的帮助。仍需完整数据复验。
+
 ## 缺失模态结果（内部 2018 val，非正式）
 
 在内部 2018 Stage A 最终 checkpoint（best epoch 20）上，对 321 个内部 val
