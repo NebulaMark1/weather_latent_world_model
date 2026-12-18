@@ -39,6 +39,8 @@
 - 消融配置已准备：A/B/C 主配置、VIL-only deterministic/local/hierarchical、
   global K=4/16、no reconstruction、no global loading；清单见
   `docs/ABLATIONS.md`。`model.use_global_loading: false` 分支已有测试。
+- 已完成一个受控 debug 消融：multimodal vs VIL-only deterministic（同 split/
+  seed/epoch），两者指标非常接近；仅用于验证配置，正式消融仍待完整数据。
 - 当前 59 个 pytest 通过。
 - 小规模 smoke：
   - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、

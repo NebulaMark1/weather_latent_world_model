@@ -23,3 +23,17 @@
 这些配置共享同一 train/val/test split、encoder/fusion/ConvGRU/decoder 规模
 （VIL-only 配置按设计减少 encoder 分支）。正式消融训练和结果仍待完整数据；
 模态缺失输入测试尚未实现。
+
+## 初步 debug 结果（2026-12-18）
+
+在同一个真实 partial-VIL debug split（64 train / 20 val events）上，使用
+相同 seed、epoch=20、batch=4、优化器/调度器，仅改变输入 modality：
+
+| 模型 | encoded MSE | MAE | threshold-16 CSI | POD | SUCR | BIAS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| multimodal deterministic | 243.95 | 7.006 | 0.7166 | 0.8336 | 0.8361 | 0.9970 |
+| VIL-only deterministic | 246.78 | 7.055 | 0.7144 | 0.8417 | 0.8253 | 1.0199 |
+
+两者非常接近；该数据规模太小，不能据此判断 IR 模态的价值。正式消融必须在
+完整 2018 train 和正式 2019 val/test split 上重新运行；当前结果只验证了
+VIL-only 配置和数据/训练路径。

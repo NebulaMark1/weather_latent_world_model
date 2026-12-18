@@ -302,3 +302,14 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - local debug checkpoint 也能运行（无 global 图/字段）；当前 59 个 pytest 通过。
   该工具仍只做单窗口 case study，误差—不确定性关系、完整 validation 聚合和
   完整 loading-map 报告仍待完成。
+
+## 2026-12-18：VIL-only deterministic 初步消融
+
+- 同一真实 partial-VIL debug split（64 train / 20 val events）、相同 seed、
+  epoch=20、batch=4、优化器/调度器；只把 input_modalities 从三模态改为 `[vil]`。
+- multimodal deterministic：encoded MSE=243.95、MAE=7.006、threshold-16
+  CSI=0.7166、POD=0.8336、SUCR=0.8361、BIAS=0.9970；
+- VIL-only deterministic：MSE=246.78、MAE=7.055、CSI=0.7144、POD=0.8417、
+  SUCR=0.8253、BIAS=1.0199；
+- 差异很小，且 debug split 数据量小，不能据此判断 IR 模态价值。本结果验证了
+  VIL-only 配置和数据/训练路径；正式消融仍待完整数据和正式 val/test。
