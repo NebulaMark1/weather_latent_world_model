@@ -28,7 +28,8 @@ The staged compute/experiment plan is in
   synthetic train+eval smoke run passed.  Training and the 8-16 sample overfit
   test on real SEVIR data are pending the raw-data download.
 - Milestones 3-5 (Local Gaussian RSSM, Hierarchical Gaussian RSSM, full
-  probabilistic evaluation) are not implemented yet.
+  probabilistic evaluation) are not implemented yet; the M3 design note is
+  [docs/M3_PLAN.md](docs/M3_PLAN.md).
 
 ## Environment
 
