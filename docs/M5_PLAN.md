@@ -64,6 +64,13 @@
   - hierarchical debug checkpoint，2 windows ×2 samples：mixture NLL=-0.8618、
     ensemble CRPS=0.2226、variogram=240.1；coverage 在只有 2 个样本时不可作为
     可靠结果，仅用于验证 pipeline。
+- 官方 staged val 的 32-window 子集、MC=20：
+  - Stage B local：mixture NLL=-2.3007、CRPS ensemble=0.0448、coverage
+    0.5/0.9=0.6065/0.8647、Variogram=21.05、EnergyScore=1682.69；
+  - Stage C hierarchical：mixture NLL=-2.5627、CRPS ensemble=0.0363、coverage
+    0.5/0.9=0.6679/0.9046、Variogram=19.19、EnergyScore=1163.76；
+  - 这是 32-window 子集的非正式结果；Stage C 在概率指标上优于 B，但完整
+    val/test 与正式消融仍待完成。
 
 ## 仍待完成
 

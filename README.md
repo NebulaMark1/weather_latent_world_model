@@ -58,6 +58,9 @@ The staged compute/experiment plan is in
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte
   Carlo evaluator are implemented, and ablation configs are prepared.  Formal
   M3/M4/M5 training, full val/test evaluation and ablation runs remain pending.
+  A 32-window official-staged-val subset MC=20 evaluation has been run for
+  Stage B/C: Stage C has better mixture NLL/CRPS/Variogram/Energy and near-nominal
+  90% coverage than Stage B, while full deterministic metrics still favor Stage A.
   A first uncertainty-diagnostics script and error-uncertainty analysis are also
   implemented.  See
   [docs/M5_PLAN.md](docs/M5_PLAN.md).

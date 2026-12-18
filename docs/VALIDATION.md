@@ -499,3 +499,25 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   即 global factor 几乎未从 prior 更新，global 分支贡献很小。由于该 checkpoint
   在 epoch 1 就被选为 best（后续验证 NLL 持续退化），这一结果也受到 early stop
   和初始化方式影响，需要正式训练与更充分的 KL/epoch 协议验证。
+
+## 2026-12-18：Stage B/C 官方 staged val 32-window MC=20 评估
+
+- 同一官方 staged val 的 32-window 子集、MC=20、batch=2、AMP、reliability：
+
+| 指标 | Stage B local | Stage C hierarchical |
+| --- | ---: | ---: |
+| mixture NLL | -2.3007 | -2.5627 |
+| mean-component NLL | -2.2813 | -2.5366 |
+| CRPS ensemble | 0.0448 | 0.0363 |
+| CRPS Gaussian mean | 0.0430 | 0.0346 |
+| coverage 0.5 / 0.9 | 0.6065 / 0.8647 | 0.6679 / 0.9046 |
+| Variogram | 21.05 | 19.19 |
+| Energy Score | 1682.69 | 1163.76 |
+| error-uncertainty Pearson | 0.5585 | 0.5748 |
+
+- Stage C 在该子集的概率指标上优于 Stage B，且 90% coverage 接近 nominal；
+  子集只有 32 windows，不能当作正式全量结果。Stage B/C 的全局 deterministic
+  MSE/CSI 仍差于 Stage A，且 A/B/C 初始化和目标函数不同。
+- 备注：当前 local/hierarchical trainer 的 validation 仍每个 batch 采样一次，
+  没有使用 `training.val_mc_samples=20`；B/C 的 early-stop 决策可能受单样本
+  NLL 噪声影响，正式训练前需要明确 validation 采样/选择协议。

@@ -107,8 +107,10 @@
   global KL per dim=0.0052）。
 - M5：Gaussian/ensemble CRPS、mixture Gaussian NLL、coverage、variogram 指标和
   MC evaluator 已实现；local/hierarchical debug checkpoint 的小规模 MC smoke 通过。
-  完整 val/test 的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待
-  完成；VIL-only、K=4/16、no-reconstruction、no-loading 消融配置已准备；已完成
+  官方 staged val 32-window 子集 MC=20 已跑通：Stage C 的 mixture NLL/CRPS/
+  variogram/Energy Score 优于 Stage B，90% coverage 接近 nominal。完整 val/test
+  的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待完成；
+  VIL-only、K=4/16、no-reconstruction、no-loading 消融配置已准备；已完成
   VIL-only deterministic 的初步 debug 消融，单窗口 diagnostics 脚本、reliability
   curve、误差—不确定性分析和 Energy Score 已实现；模态缺失评估支持
-  `--drop-modalities`。当前测试总数 62。
+  `--drop-modalities`。当前测试总数 63。
