@@ -37,9 +37,11 @@ The staged compute/experiment plan is in
   weight initialization, and trainer support are implemented.  CPU tests pass,
   and a synthetic smoke plus a real partial-VIL debug-split epoch passed.  A
   20-epoch local-Gaussian debug-split pilot from the 20-epoch Stage A debug
-  checkpoint also completed; the staged Stage B local pilot initialized from the
-  official Stage A checkpoint has been submitted (debug job 1285, queued).
-  Formal training remains pending the complete data.
+  checkpoint also completed.  The staged Stage B local pilot initialized from
+  the official Stage A checkpoint early-stopped at epoch 10 (best epoch 4):
+  val NLL=-2.1167, full-val MSE=706.75, CSI16=0.7002; it did not beat the
+  deterministic Stage A pilot on these metrics, and the objectives differ.
+  Formal local training remains pending the complete data.
 - **Milestone 4 (Hierarchical Gaussian RSSM)**: K=8 global factor, global
   prior/posterior, prior/posterior loading networks, analytic hierarchical KL,
   trainer and evaluator support are implemented.  Synthetic and real
@@ -47,7 +49,8 @@ The staged compute/experiment plan is in
   pilot initialized from the local debug checkpoint completed; uncertainty
   diagnostics for local/global variance, loading norms and global covariance
   contributions are available.  Formal training is pending the complete data.
-  The staged Stage C pilot waits for the Stage B checkpoint.
+  The staged Stage C hierarchical pilot is running as debug job 1290, initialized
+  from the Stage B best checkpoint.
   See [docs/M4_PLAN.md](docs/M4_PLAN.md).
 - **Milestone 5 (probabilistic evaluation and ablations)**: Gaussian mixture NLL,
   ensemble/Gaussian CRPS, coverage and variogram score utilities plus a Monte

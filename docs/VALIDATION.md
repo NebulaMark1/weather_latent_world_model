@@ -464,5 +464,15 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   SUCR=0.8822、BIAS=0.9409。
 - 这是 2018 random train / 2019 storm val 的 staged pilot；不是全量 19,038-window
   正式训练。
-- Stage B local pilot（从 Stage A best 初始化，`configs/pilot_stage_b.yaml`）
-  已提交 debug job 1285（2h allocation），等待 GPU 资源。
+## 2026-12-18：正式 Stage B local pilot 完成，Stage C 启动
+
+- Stage B local pilot（debug job 1285，从 Stage A best 初始化）：
+  - 训练在 epoch 10 因 6 个 epoch 无改善而 early stop；best epoch 4；
+  - best 256-window val NLL=-2.1167，val MSE=0.01056、MAE=0.05264；
+  - 全 1293 val windows 复算：NLL=-2.0184、MSE=706.75、MAE=13.693、
+    threshold-16 CSI=0.7002、POD=0.8788、SUCR=0.7750、BIAS=1.1340。
+  - 这在 MSE/CSI 上差于 Stage A deterministic（507.09/0.7472）；但 Stage B
+    从 A 初始化且目标函数不同，不能当作受控优劣比较；val NLL 在 epoch 4 后
+    持续退化，正式 local 训练需要重新调整学习率/KL/正则策略。
+- Stage C hierarchical pilot 已在 debug job **1290** 启动（2h），从 Stage B
+  best 初始化（32 个新 key），日志 `outputs/slurm/stage-c-official-debug.log`。

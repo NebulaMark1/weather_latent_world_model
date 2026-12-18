@@ -93,12 +93,17 @@
   训练、beta/epoch 定稿和概率评估仍待完成。另完成 20-epoch local Gaussian
   debug-split pilot（从 20-epoch Stage A debug checkpoint 初始化，960 steps，
   无发散，KL per-dim 1.408→0.067，val NLL -0.387→-2.564）。
+  另外 staged Stage B local pilot 从 official Stage A 初始化后 epoch 10 early
+  stop（best epoch 4；full-val NLL=-2.0184、MSE=706.75、CSI16=0.7002），
+  val NLL 后期退化；这不是受控的 Stage A/B 优劣比较。
 - M4：global factor、loading generator、analytic hierarchical KL、hierarchical
   trainer/evaluator 和初始化已实现；合成 smoke、真实 partial-VIL debug split
   smoke、hierarchical KL Monte Carlo 测试通过。GPU batch 4 0.396 s/step /
   24.95 GB；另完成 20-epoch hierarchical debug-split pilot（从 local debug
   checkpoint 初始化，global KL 活跃）及单窗口 uncertainty diagnostics 工具。
   完整 validation 诊断和正式 M3/M4 训练仍待完成。
+  Stage C hierarchical pilot 已在 debug job 1290 运行，从 Stage B best 初始化
+  （32 个新 key）。
 - M5：Gaussian/ensemble CRPS、mixture Gaussian NLL、coverage、variogram 指标和
   MC evaluator 已实现；local/hierarchical debug checkpoint 的小规模 MC smoke 通过。
   完整 val/test 的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待

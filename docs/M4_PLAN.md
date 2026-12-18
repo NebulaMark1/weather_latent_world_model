@@ -102,4 +102,5 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
   pilot, 20 epochs、max_val_windows 256、early stopping 6；需用 `--init-from`
   加载 Stage B shared checkpoint。
 - 2019 val block 已下载验收；Stage A official pilot 已完成（full-val MSE=507.09、
-  CSI16=0.7472）；Stage B local pilot 已提交 debug job 1285，Stage C 等 B。
+  CSI16=0.7472）；Stage B local pilot 已完成（early stop，best epoch 4，full-val
+  NLL=-2.0184）；Stage C hierarchical pilot 已在 debug job 1290 运行。
