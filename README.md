@@ -212,3 +212,11 @@ can be generated for a GPU/end-to-end check:
 
 Then pass `--manifest-dir .../_smoke/manifests` and
 `--ir-stats-path .../_smoke/manifests/ir_stats.json` to `scripts/train.py`.
+
+For the plan's small-batch overfit test (no validation split), use:
+
+```bash
+run -g 1 -t 10m --name wlwm-overfit ~/venv/bin/python scripts/overfit_small_batch.py \
+  --config configs/deterministic.yaml --manifest-dir <manifest_dir> \
+  --ir-stats-path <ir_stats.json> --windows 16 --batch-size 4 --steps 100
+```
