@@ -37,8 +37,11 @@
      `early_stopping_patience: 6`；数据为 2018 Jan-Apr random train block +
      2019 Jan-Jun storm val block（partial official val）。按 0.28–0.48 s/step 估算
      20 epoch 约 0.6–1.1 h 单卡（再加 validation）；等待 val block 落盘和 manifest
-     后先做真实数据 SIGUSR1 恢复验收，再决定
-     是否使用 `run --bg`。
+     后先做真实数据 SIGUSR1 恢复验收（已在真实 partial-VIL debug split 上完成一次），
+     再决定是否使用 `run --bg`。
+   - 数据准备脚本 `scripts/prepare_official_pilot_data.py`：用 `--include`
+     限定 2018 Jan-Apr random train + 2019 Jan-Jun val block，要求三模态文件
+     都存在，并计算 train-only IR stats；在 val files 未齐时会以错误退出。
    - pilot 通过后再决定完整训练：可以降低 epoch、保持 `run --bg` 单卡可恢复训练，
      或后续补 DDP 多卡支持来压缩 wall-clock。
 4. **Stage B / Stage C**

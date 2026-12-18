@@ -327,6 +327,15 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   的结果不能作为正式结论。
 - 当前 60 个 pytest 全部通过。
 
+## 2026-12-18：正式 pilot 数据准备脚本
+
+- 新增 `scripts/prepare_official_pilot_data.py`：调用 `make_subset_manifest.py`
+  以 2018 Jan-Apr random train + 2019 Jan-Jun val block 为范围、要求三模态文件
+  实际存在，并在 train/val 都非空时计算 train-only IR stats。
+- 在 2019 val files 尚未齐时试跑：脚本选中 537 个 2018 train events、1611
+  windows，val 为空，并按预期以非零状态退出；临时输出目录已清理。
+- 等 2019 IR107/VIL 文件完成后重新执行该脚本即可生成正式 pilot manifest。
+
 ## 2026-12-18：per-lead predictive variance
 
 - `evaluate_probabilistic.py` 现在输出每个 lead 的 `predictive_std` 和

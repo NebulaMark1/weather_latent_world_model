@@ -231,8 +231,9 @@ re-evaluated rather than assumed necessary.
 A prepared Stage A pilot config is `configs/pilot_stage_a.yaml` (20 epochs,
 256-window validation subset, early stopping patience 6).  It assumes the 2018
 train block and the 2019 Jan-Jun validation block are already on disk; build
-the combined dev manifest with `scripts/make_subset_manifest.py --present`
-first.
+the combined dev manifest and train-only IR stats with
+`scripts/prepare_official_pilot_data.py`, which refuses to finish until both
+train and val events have all raw files present.
 
 ## Local Gaussian (Milestone 3)
 
