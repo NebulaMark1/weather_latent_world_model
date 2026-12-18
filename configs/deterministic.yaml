@@ -1,0 +1,9 @@
+extends: base.yaml
+
+model:
+  use_local_gaussian: false
+  use_global_gaussian: false
+  deterministic_output: true
+
+training:
+  loss_mode: mse_mae

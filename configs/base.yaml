@@ -1,0 +1,66 @@
+seed: 0
+
+data:
+  root: /data4/liaozheyu/data/sevir
+  catalog: /data4/liaozheyu/data/sevir/CATALOG.csv
+  manifest_dir: /data4/liaozheyu/data/sevir/manifests
+  manifest_modalities: [vil, ir069, ir107]
+  input_modalities: [vil, ir069, ir107]
+  target_modality: vil
+  input_frames: 13
+  forecast_frames: 12
+  event_frames: 49
+  # official3 -> starts [0, 12, 24]; all -> all 0..24 windows
+  window_mode: official3
+  window_starts: [0, 12, 24]
+  # three_way -> train/val/test; official -> train/test at 2019-06-01
+  split_mode: three_way
+  split_dates:
+    train_end: "2019-01-01"
+    val_end: "2019-06-01"
+  drop_duplicate_ids: true
+  ir_scale: 0.01
+  ir_input_size: [384, 384]
+  ir_stats_path: /data4/liaozheyu/data/sevir/manifests/ir_stats.json
+  num_workers: 4
+
+model:
+  encoder_type: causal_3d_cnn
+  state_transition: conv_gru
+  decoder_type: shared_2d_cnn
+  latent_height: 48
+  latent_width: 48
+  latent_channels: 128
+  global_factor_dim: 8
+  input_frames: 13
+  forecast_frames: 12
+  use_local_gaussian: true
+  use_global_gaussian: true
+  input_mask_channels: false
+  reconstruction: true
+
+training:
+  optimizer: AdamW
+  learning_rate: 0.0001
+  weight_decay: 0.00001
+  batch_size: 4
+  epochs: 80
+  scheduler: cosine
+  warmup_epochs: 5
+  gradient_clip: 1.0
+  amp: true
+  num_workers: 4
+  kl_warmup_epochs: 15
+  kl_beta_max: 0.01
+  kl_free_nats: 0.0
+  lambda_recon: 0.1
+  train_mc_samples: 1
+  val_mc_samples: 20
+  early_stopping_patience: 12
+
+evaluation:
+  deterministic_metrics: [mse, mae, csi, pod, sucr, bias]
+  thresholds: [16, 74, 133, 160, 181, 219]
+  lead_minutes: [5, 15, 30, 45, 60]
+  probabilistic_metrics: [nll, crps, coverage, variogram]
+  mc_samples: 20

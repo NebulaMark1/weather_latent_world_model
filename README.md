@@ -1,0 +1,146 @@
+# SEVIR Hierarchical Latent World Model
+
+Uncertainty-aware multimodal latent world model for radar nowcasting on SEVIR.
+
+Task: given 13 frames (65 min) of VIL, IR069 and IR107 observations, predict the
+next 12 frames (60 min) of VIL as a probability distribution.
+
+The research question is whether an explicitly maintained latent weather state
+with *local* (per-location diagonal) and *global* (shared low-rank stochastic
+factor) uncertainty improves probabilistic nowcasting over deterministic and
+local-only models.  The design follows
+[Weather_Latent_World_Model.md](Weather_Latent_World_Model.md); that document is
+the authoritative specification.
+
+## Status
+
+- **Milestone 1 (data pipeline)** is in progress: catalog parsing, event-level
+  split, 13+12 window manifest, VIL/IR preprocessing, masked targets, synthetic
+  tests, and data inspection tooling.
+- **Milestone 2 (deterministic baseline)** is next.
+- Milestones 3-5 (Local Gaussian RSSM, Hierarchical Gaussian RSSM, full
+  probabilistic evaluation) are not implemented yet.
+
+## Environment
+
+On the 252 server the project uses the existing environment:
+
+```bash
+~/venv/bin/python -m pip install -r requirements.txt
+```
+
+CPU-only data work can run directly.  Any GPU job must go through Slurm
+(`run -g 1 -t 1h --name <name> <cmd>`); long jobs use `run --bg` only after
+checkpoint + resume has been implemented and accepted.
+
+## Data
+
+SEVIR raw files are stored in HDF5 files with the layout
+`file[<modality>][<file_index>]` of shape `(H, W, 49)`:
+
+```text
+/data4/liaozheyu/data/sevir/
+├── CATALOG.csv
+├── vil/YYYY/SEVIR_VIL_*.h5        # uint8, 384 x 384, 255 = missing
+├── ir069/YYYY/SEVIR_IR069_*.h5    # int16, 192 x 192, -32768 = missing, x0.01 degC
+├── ir107/YYYY/SEVIR_IR107_*.h5
+└── manifests/                     # generated split/window metadata
+```
+
+`CATALOG.csv` is needed.  Raw files are listed at
+`s3://sevir` (`--no-sign-request`) and are **not** committed to Git.  The three
+required modalities total about 245 GB for all years; IR069/IR107 only become
+available from 2018-01-19, so multimodal experiments start then.
+
+### Splits and windows
+
+Events are split by event start time (`time_utc`), never by window:
+
+| split | event start time |
+|---|---|
+| train | before 2019-01-01 |
+| val | 2019-01-01 to 2019-05-31 |
+| test | 2019-06-01 and later |
+
+The official SEVIR nowcasting benchmark uses 2019-06-01 as the train/test
+cutoff.  Our `train`/`val` refinement deliberately carves validation out of the
+pre-June period.  For strict comparison with official baselines, sum
+train + val, or use the `official` split option in the manifest builder.
+
+Default windows follow the official generator: 3 windows per 49-frame event,
+starting at frames 0, 12 and 24 (13 input frames + 12 target frames).  The
+manifest builder can also enumerate all 25 possible windows.  Keeping all
+windows of an event in one split prevents temporal leakage.
+
+### Preprocessing (fixed for v1)
+
+- VIL: missing if 255; valid values divided by 254 and stored in `[0, 1]`;
+  missing pixels are filled with 0 and excluded from every loss by a mask.
+- IR069/IR107: missing if int16 minimum (-32768); valid values converted to
+  degrees C with the official 0.01 factor, standardized using training-split
+  valid-pixel mean/std; masked positions are filled with 0.
+- IR input is bilinearly resized from 192x192 to 384x384 for the encoder; masks
+  are resized with nearest-neighbour.  The original 192x192 resolution is kept
+  in the manifest metadata.
+- All per-sample tensors use `[C, T, H, W]`; the model uses `[B, C, T, H, W]`.
+- The dataset returns validity masks.  Following the plan, the v1 encoder
+  receives zero-filled values (1 channel per modality); feeding masks as extra
+  input channels is reserved as an ablation.
+
+Events whose catalog ID appears more than once for a modality are dropped,
+mirroring the official `SEVIRSequence` reader.  The current manifest has
+12,824 three-modality events and 38,472 windows with the default three windows
+per event.
+
+## Repository layout
+
+```text
+configs/                  base + deterministic/local/hierarchical variants
+sevir_hwlm/
+├── config.py             YAML config loader with `extends`
+├── data/
+│   ├── catalog.py        catalog parsing, event split, window manifest
+│   ├── preprocessing.py  VIL/IR decoding, masks, resizing
+│   ├── sevir_dataset.py  PyTorch Dataset for raw SEVIR HDF5 windows
+│   └── datamodule.py     collate + DataLoader factory
+├── models/               (M2+)
+├── losses/               (M2+)
+├── metrics/              (M2+)
+└── trainers/             (M2+)
+scripts/                  manifest builder, stats, inspection, S3 downloader
+tests/                    unit tests (synthetic SEVIR fixtures)
+docs/                     notes and decisions
+```
+
+## Build the split/window manifest
+
+```bash
+cd /data4/liaozheyu/dsh-workspace/weather_latent_world_model
+~/venv/bin/python scripts/build_manifest.py --config configs/base.yaml
+```
+
+This writes `events.csv`, `windows.csv` and `summary.json` under
+`data.manifest_dir` (default `/data4/liaozheyu/data/sevir/manifests`).  If the
+manifest already exists and the config has not changed, skip rebuilding.
+
+## Download raw files
+
+`scripts/download_sevir.py` derives the required raw HDF5 files from the
+manifest and downloads them from the public S3 bucket with resumable parallel
+range requests:
+
+```bash
+~/venv/bin/python scripts/download_sevir.py --config configs/base.yaml --dry-run
+~/venv/bin/python scripts/download_sevir.py --config configs/base.yaml
+```
+
+Use `--only-splits train` or `--include <substring>` to stage the download.
+
+## Tests
+
+```bash
+TMPDIR=/data4/liaozheyu/tmp ~/venv/bin/python -m pytest -q
+```
+
+The tests create tiny synthetic HDF5 files in the `SEVIR` raw layout; no real
+data is required.

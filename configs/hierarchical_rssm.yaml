@@ -1,0 +1,9 @@
+extends: base.yaml
+
+model:
+  use_local_gaussian: true
+  use_global_gaussian: true
+  global_factor_dim: 8
+
+training:
+  loss_mode: nll_kl

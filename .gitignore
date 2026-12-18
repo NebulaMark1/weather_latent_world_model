@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.pytest_tmp/
+.venv/
+venv/
+
+# Data and large artifacts (never commit raw SEVIR or checkpoints)
+data/
+outputs/
+checkpoints/
+logs/
+slurm/
+.worktree/
+*.h5
+*.hdf5
+*.tar.gz
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.npy
+
+# Local editor / OS
+.vscode/
+.idea/
+.DS_Store
