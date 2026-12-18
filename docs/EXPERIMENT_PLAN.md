@@ -69,7 +69,10 @@
   （train 537 / val 431 / test 181 events，3447 windows），train-only IR stats
   已计算。原下载队列在进入 2018 Jan-Jun storm train block 时遇到一次 transient
   ConnectionError 并退出；已用带重试的 `download_all_v3.sh` 从该 block 重启，
-  当前下载 3 个文件共约 11.7 GB。
+  当前下载 3 个文件共约 11.7 GB。2018 Jan-Jun storm train block 已完成；
+  当前可用 train 达 1,254 events / 3,762 windows，已构建 scale-up manifest
+  `dev_scale1254`（train 1,254 / val 431 / test 181 events，5,598 windows）并
+  计算 train-only IR stats。
 - M2：真实 16 窗口 overfit 和一轮真实 debug split 训练→评估已完成（partial VIL，
   debug split，非正式结果）；另跑完 20-epoch debug-split 调度 pilot（完整
   warmup+cosine、960 steps、无发散）。为利用等待时间，另建 2018 内部
@@ -81,8 +84,10 @@
   Stage A 正式 2019-val pilot（2018 random train / 2019 storm val）已用 debug
   job 1277 完成 20 epochs，best epoch 19：val_total=0.045005、val MSE=0.007536、
   val MAE=0.037469；全部 1293 个 val windows 上复算 encoded MSE=507.09、
-  MAE=9.808、CSI16=0.7472、POD=0.8300。Stage B local pilot 已提交 debug job
-  1285（从 Stage A best 初始化，当前排队）。
+  MAE=9.808、CSI16=0.7472、POD=0.8300。Stage B local pilot 已完成（early stop，
+  best epoch 4；full-val NLL=-2.0184）；Stage C hierarchical 也已完成（early stop，
+  best epoch 1；full-val NLL=-2.1037）。
+  Scale-up Stage A pilot（1,254-event manifest）已用 debug job 1304 启动。
 - 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
   （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
   正式 pilot 仍会按同一命令/输出目录监控。

@@ -23,7 +23,8 @@ The staged compute/experiment plan is in
   checks (IR069/IR107/VIL layout, missing-value conventions, catalog mapping,
   IR statistics, visualization) are complete.  The full 2018 VIL file has now
   been downloaded and checked; the 2019 Jan-Jun IR069/IR107/VIL files are
-  downloaded and checked, and the official Stage A pilot manifest is built.
+  downloaded and checked; the official Stage A pilot manifest is built, and a
+  1,254-event scale-up manifest (2018 random + 2018 Jan-Jun storm train) is ready.
 - **Milestone 2 (deterministic baseline)**: model, masked losses, trainer with
   resumable checkpoints, and evaluation script are implemented.  A GPU
   feasibility test at 384x384, an end-to-end synthetic smoke run, a real
@@ -31,7 +32,8 @@ The staged compute/experiment plan is in
   passed.  A 20-epoch real-data debug-split schedule pilot also completed;
   an internal 2018-val pilot completed, and the official Stage A pilot on the
   2018-train/2019-val staged split completed (debug job 1277; best epoch 19,
-  val_total=0.04501, full-val MSE=507.09, CSI16=0.7472).
+  val_total=0.04501, full-val MSE=507.09, CSI16=0.7472).  A scale-up Stage A
+  pilot on the 1,254-event manifest is running as debug job 1304.
 - **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
   and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
   weight initialization, and trainer support are implemented.  CPU tests pass,

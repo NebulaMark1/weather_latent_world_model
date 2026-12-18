@@ -559,3 +559,15 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   SUCR=0.7714、BIAS=1.1594；no-loading 的 NLL/MSE 略差，但 CSI16/SUCR/BIAS
   略好，结果混合。两个 checkpoint 都在 epoch 1 被选中，global KL 均约 0.005；
   需要完整数据和稳定训练协议才能判断 global loading 的作用。
+
+## 2026-12-18：scale-up 1,254-event manifest 与 Stage A 启动
+
+- 2018 Jan-Jun storm train block 完成后，当前可用 train 数据为
+  1,254 events / 3,762 windows；构建 `dev_scale1254`：
+  - train 1,254 events / 3,762 windows；
+  - val 431 events / 1,293 windows（2019 storm block）；
+  - test 181 events / 543 windows；
+  - train-only IR stats：ir069 mean=-38.7969/std=12.8163，
+    ir107 mean=-18.0843/std=27.5611。
+- 已用 `configs/pilot_stage_a.yaml` 在 1,254-event manifest 上启动 debug job
+  **1304**（2h）；日志 `outputs/slurm/stage-a-scale1254-debug.log`。
