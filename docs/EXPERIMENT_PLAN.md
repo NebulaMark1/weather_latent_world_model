@@ -35,6 +35,11 @@
 
 ## 尚待确认
 
-- val split 使用哪一段真实数据；当前下载队列中的 val 文件在 train 之后，必要时可提前一个 2019 小块。
+- 为尽早得到可用的 val，下载队列已调整为：2018 随机 Jan-Apr 块 → 2019
+  Jan-Jun storm 块（431 个 val 事件）→ 2018 Jan-Jun storm 块 → 其余 train →
+  其余 val/test。这个早期 val 子集偏 storm 事件，只用于管线、overfit 和 pilot
+  早停；正式报告仍使用完整 val/test split。
+- pilot 每次 validation 是否先用固定 val 子集（例如 256 个窗口）以节省时间；
+  完整 val/test 只用于最终评估。该选择固定后记录在 runner 配置里。
 - 是否值得实现 DDP 多卡；这属于基础设施，不是论文模型创新，但如果完整 pilot 需要数天，会直接影响迭代速度。
 - reconstruction 分支在 Stage A 是否保留；规划中 Stage A 只写 MSE+MAE，而 9.3 节建议 reconstruction 权重 0.1 且可关闭。pilot 前需要固定一个默认并记录。
