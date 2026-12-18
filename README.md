@@ -78,6 +78,8 @@ The staged compute/experiment plan is in
   [docs/M5_PLAN.md](docs/M5_PLAN.md).
 
 Consolidated current results and caveats: [docs/RESULTS.md](docs/RESULTS.md).
+Next-stage research direction and open questions for upstream review:
+[docs/NEXT_STAGE_PLAN.md](docs/NEXT_STAGE_PLAN.md).
 
 ## Environment
 

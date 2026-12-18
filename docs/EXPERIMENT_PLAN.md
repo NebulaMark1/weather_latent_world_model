@@ -125,3 +125,10 @@
   CSI/SUCR/BIAS 略好，两个 checkpoint 的 global KL 都约 0.005）。Energy Score
   已改为 p=1 并加入 latent/decoder variance decomposition；MC validation 使用
   `training.val_mc_samples`、固定 validation seed 并恢复训练 RNG。当前测试总数 67。
+
+## 2026-12-18 讨论后的方向调整
+
+后续方向见 `docs/NEXT_STAGE_PLAN.md`：完整观测 VIL 预测未能迫使模型使用 global
+latent，下一步转为“部分观测下的多模态 VIL/IR 临近预报”作为主任务，保留
+VIL 主输出，加入 radar spatial masking、temporal dropout、IR 互补观测和明确
+validity mask；A2 与外部强 baseline 进入下一阶段比较。

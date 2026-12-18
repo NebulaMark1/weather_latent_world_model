@@ -3,6 +3,7 @@
 本文件汇总当前已经完成的可复核结果。所有训练/评估均在真实 SEVIR 数据上完成；
 未完成的正式实验在末尾列出。中间产物位于 `outputs/`，详细过程记录见
 `docs/VALIDATION.md`、`docs/ABLATIONS.md`、`docs/M3_PLAN.md` 和 `docs/M4_PLAN.md`。
+讨论后的后续研究方向见 [NEXT_STAGE_PLAN.md](NEXT_STAGE_PLAN.md)。
 
 ## 1. 当前数据
 
