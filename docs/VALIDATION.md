@@ -391,3 +391,13 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   仍输出有限指标，MSE≈70.34（同一窗口完整输入 MSE≈70.19）；这是 pipeline
   验证，不是正式缺失模态结论。
 - 当前 62 个 pytest 通过。
+
+## 2026-12-18：初步 missing-modality 结果
+
+- 内部 2018 Stage A checkpoint（best epoch 4）、4 个内部 val windows、CPU：
+  - 完整输入：MSE=295.26、MAE=7.895、CSI16=0.6815、POD=0.8220；
+  - 缺失 VIL input：MSE=1405.10、MAE=23.065、CSI16=0.2530、POD=0.5813；
+  - 缺失 IR069：MSE=297.13、MAE=7.881、CSI16=0.6855；
+  - 缺失 IR107：MSE=298.53、MAE=7.875、CSI16=0.6859。
+- VIL input 缺失时明显退化；IR input 缺失在此小样本上影响很小。结果仅用于验证
+  modality-mask 评估路径，正式缺失模态实验待正式 checkpoint 和完整 val/test。

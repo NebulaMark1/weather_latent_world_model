@@ -70,7 +70,8 @@
 - 在 Stage A/Local/Hierarchical 正式 checkpoint 上用固定 val/test 做完整
   MC=20 评估；当前全量 MC 评估可能较慢，需要确认吞吐/子集规模。
 - 消融正式训练：Model A/B/C、VIL-only、不同 K、去掉 reconstruction/loading；
-  模态缺失评估入口已实现（`--drop-modalities`），正式结果待跑。
+  模态缺失评估入口已实现（`--drop-modalities`），并在内部 Stage A 4 个 val
+  windows 上做了初步结果（VIL 缺失明显退化、IR 缺失影响小）；正式结果待跑。
 - Uncertainty diagnostics：已能做单窗口 local/global variance、loading RMS、
   global covariance contribution、decoder variance 的图/数组输出，并在 MC
   evaluator 中给出误差—不确定性相关/分箱结果；完整 validation 集聚合和完整
