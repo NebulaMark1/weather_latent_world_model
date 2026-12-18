@@ -1,0 +1,8 @@
+extends: ablation_hier_no_loading.yaml
+
+# Staged official hierarchical ablation without global loading, initialized
+# from the Stage B local checkpoint for comparison with Stage C.
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6
