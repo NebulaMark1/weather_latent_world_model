@@ -23,7 +23,7 @@
   `E|X_i-X_j|^p`（Scheuerer & Hamill 2015 的标准形式，无 p 次根）；
   空间对同时在相邻/中等/远距离采样并包含两个方向，当前 384×384 网格有 672 对；
   missing pixel 使相关对失效，分数按选中对的 sum 汇报并记录 pair 数。
-- Energy Score 和完整 reliability/diagnostic 曲线属于后续 M5 工作。
+- 完整 uncertainty diagnostics 聚合和最终论文级表格/图属于后续 M5 工作。
 
 ## 已实现
 
@@ -43,6 +43,9 @@
 - MC evaluator 每个 lead 输出 predictive std / predictive variance（MC sample VIL
   fields 的 population std），用于检查不同预报时效的预测方差；MC=1 的 CPU smoke
   中 std=variance=0、Pearson=None，符合单样本预期。
+- 新增 energy score（p=2，基于 MC sample VIL fields）：按
+  `E||X-y||^2 - 0.5 E||X-X'||^2` 计算，使用 valid pixel；当前 MC=1 CPU smoke
+  中退化为 valid pixel squared-error 之和（约 903.7）。
 - `scripts/uncertainty_diagnostics.py`：单个 validation window 的 local/global
   variance、loading RMS、global covariance contribution、decoder variance 和
   PNG/NPZ 输出；用于 global uncertainty diagnostics 的第一版。
@@ -51,7 +54,7 @@
   `docs/ABLATIONS.md`。`model.use_global_loading: false` 分支已有测试。
 - 已完成一个受控 debug 消融：multimodal vs VIL-only deterministic（同 split/
   seed/epoch），两者指标非常接近；仅用于验证配置，正式消融仍待完整数据。
-- 当前 60 个 pytest 通过。
+- 当前 61 个 pytest 通过。
 - 小规模 smoke：
   - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、
     ensemble CRPS=0.2655、variogram=295.7（n_pairs=672）；
@@ -69,4 +72,4 @@
   global covariance contribution、decoder variance 的图/数组输出，并在 MC
   evaluator 中给出误差—不确定性相关/分箱结果；完整 validation 集聚合和完整
   loading-map 报告仍待完成。
-- Energy Score（可选）和最终论文级表格/图。
+- 最终论文级表格/图。

@@ -29,6 +29,46 @@ def pearson_from_sums(
     return numerator / denominator
 
 
+def energy_score_per_frame(
+    target: torch.Tensor,
+    samples: torch.Tensor,
+    mask: torch.Tensor,
+    *,
+    p: float = 2.0,
+) -> torch.Tensor:
+    """Energy score of an ensemble for each batch/frame.
+
+    Uses the standard proper score
+    ``E||X-y||^p - 0.5 E||X-X'||^p`` with the sample estimator over
+    ``samples[0]``.  Only ``p=2`` is implemented; for p=2 the pairwise term is
+    computed from the sample mean without constructing an ``[S, S]`` distance
+    tensor.  Missing pixels are removed per frame; frames with no valid pixels
+    give NaN.
+    """
+    if p != 2.0:
+        raise NotImplementedError("energy_score_per_frame currently supports p=2")
+    if samples.ndim != target.ndim + 1 or samples.shape[1:] != target.shape:
+        raise ValueError("samples must be [S, *target.shape]")
+    if mask.shape != target.shape:
+        raise ValueError("mask must match target shape")
+    batch, frames = target.shape[:2]
+    scores = torch.full(
+        (batch, frames), float("nan"), device=target.device, dtype=torch.float32
+    )
+    for b in range(batch):
+        for t in range(frames):
+            flat_mask = mask[b, t].bool().reshape(-1)
+            if not bool(flat_mask.any().item()):
+                continue
+            y = target[b, t].reshape(-1)[flat_mask].float()
+            x = samples[:, b, t].reshape(samples.shape[0], -1)[:, flat_mask].float()
+            first = (x - y.unsqueeze(0)).pow(2).sum(dim=1).mean()
+            mean_x = x.mean(dim=0)
+            variance = x.pow(2).sum(dim=1).mean() - mean_x.pow(2).sum()
+            scores[b, t] = first - variance
+    return scores
+
+
 def gaussian_crps(
     target: torch.Tensor,
     mean: torch.Tensor,

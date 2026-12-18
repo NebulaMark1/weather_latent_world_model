@@ -23,6 +23,7 @@ from sevir_hwlm.metrics.deterministic import (  # noqa: E402
     masked_regression_sums,
 )
 from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
+    energy_score_per_frame,
     ensemble_coverage_membership,
     ensemble_crps,
     gaussian_crps,
@@ -235,6 +236,8 @@ def main() -> None:
     }
     variogram_sums = [0.0] * n_leads
     variogram_counts = [0.0] * n_leads
+    energy_sums = [0.0] * n_leads
+    energy_counts = [0.0] * n_leads
     uncertainty_edges = [0.0, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0]
     uncertainty_bin_labels = [
         f"[{uncertainty_edges[b]:g},{uncertainty_edges[b + 1]:g})"
@@ -364,6 +367,14 @@ def main() -> None:
                 mask=target_mask,
             )
             _accumulate_lead_scores(variogram_sums, variogram_counts, vscores)
+            escores = energy_score_per_frame(
+                target, sample_fields, target_mask, p=2.0
+            )
+            finite_energy = torch.isfinite(escores)
+            for k in range(n_leads):
+                valid_energy = finite_energy[:, k]
+                energy_sums[k] += float(escores[valid_energy, k].sum().item())
+                energy_counts[k] += float(valid_energy.sum().item())
 
             uncertainty_std = sample_fields.std(dim=0, unbiased=False)
             _accumulate_frame_metric(
@@ -485,6 +496,20 @@ def main() -> None:
                     ),
                     "n_windows": [int(c) for c in variogram_counts],
                 },
+            },
+            "energy_score": {
+                "p": 2.0,
+                "per_lead": [
+                    None if energy_counts[k] <= 0
+                    else energy_sums[k] / energy_counts[k]
+                    for k in range(n_leads)
+                ],
+                "overall": (
+                    sum(energy_sums) / sum(energy_counts)
+                    if sum(energy_counts) > 0
+                    else None
+                ),
+                "n_windows": [int(c) for c in energy_counts],
             },
             "uncertainty_error": {
                 "uncertainty_definition": "std of MC sample VIL fields",

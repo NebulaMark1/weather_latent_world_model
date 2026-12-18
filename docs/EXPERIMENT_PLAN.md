@@ -89,7 +89,7 @@
   完整 validation 诊断和正式 M3/M4 训练仍待完成。
 - M5：Gaussian/ensemble CRPS、mixture Gaussian NLL、coverage、variogram 指标和
   MC evaluator 已实现；local/hierarchical debug checkpoint 的小规模 MC smoke 通过。
-  完整 val/test 的 MC=20 评估、reliability curve、Energy Score、uncertainty
-  diagnostics 完整版和消融正式训练仍待完成；VIL-only、K=4/16、no-reconstruction、
-  no-loading 消融配置已准备；已完成 VIL-only deterministic 的初步 debug 消融，
-  单窗口 diagnostics 脚本和误差—不确定性分析已实现。当前测试总数 60。
+  完整 val/test 的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待
+  完成；VIL-only、K=4/16、no-reconstruction、no-loading 消融配置已准备；已完成
+  VIL-only deterministic 的初步 debug 消融，单窗口 diagnostics 脚本、reliability
+  curve、误差—不确定性分析和 Energy Score 已实现。当前测试总数 61。

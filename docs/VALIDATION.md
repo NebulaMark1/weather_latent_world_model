@@ -354,3 +354,13 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   0.260、0.304、0.346、0.384、0.420；在这个 2-sample debug smoke 中明显
   欠覆盖。正式评估需用 MC=20 和正式模型重新测量。
 - 当前 60 个 pytest 全部通过。
+
+## 2026-12-18：Energy Score
+
+- 新增 `energy_score_per_frame`（p=2；利用样本均值计算 pairwise term）和
+  `evaluate_probabilistic.py` 输出：`energy_score.per_lead/overall`。
+- energy score 使用完整 valid VIL 场作为向量、对 valid pixel 求
+  `E||X-y||² - 0.5 E||X-X'||²`，是 spatial/multivariate 分数，不是每像素平均；
+  当前 61 个 pytest 通过。
+- local debug checkpoint 的 MC=1 CPU smoke 中得到 energy_score≈903.7，符合单
+  样本下退化为 squared-error 之和的预期。

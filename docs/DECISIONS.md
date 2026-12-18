@@ -102,4 +102,7 @@
 - Variogram Score 使用 Scheuerer & Hamill 的标准形式：`p=0.5`，比较
   `|y_i-y_j|^p` 与 `E|X_i-X_j|^p`，不取 p 次根；空间对同时覆盖相邻/中等/远距离
   并包含两个方向（384×384 当前 672 对）；missing pixel 使相关对失效。
-- Energy Score、完整 uncertainty diagnostics 和消融实验仍待完成。
+- Energy Score 使用 p=2、valid VIL 场的
+  `E||X-y||² - 0.5 E||X-X'||²`；是空间/multivariate 分数（对 valid pixels 求和），
+  不是 per-pixel 平均。
+- 完整 uncertainty diagnostics 聚合和消融正式实验仍待完成。

@@ -5,6 +5,7 @@ import math
 import torch
 
 from sevir_hwlm.metrics.probabilistic import (
+    energy_score_per_frame,
     ensemble_coverage_membership,
     ensemble_crps,
     gaussian_crps,
@@ -31,6 +32,29 @@ def test_pearson_from_sums() -> None:
     assert pearson_from_sums(3, 3.0, 6.0, 5.0, 20.0, 10.0) == 1.0
     assert pearson_from_sums(1, 0.0, 0.0, 0.0, 0.0, 0.0) is None
     assert pearson_from_sums(2, 2.0, 2.0, 2.0, 2.0, 2.0) is None
+
+
+def test_energy_score_per_frame() -> None:
+    target = torch.tensor([[[0.0, 1.0]]])
+    mask = torch.ones_like(target, dtype=torch.bool)
+    equal = target.unsqueeze(0)
+    assert torch.isclose(
+        energy_score_per_frame(target, equal, mask), torch.zeros(1, 1)
+    )
+    constant = torch.zeros_like(equal)
+    es = energy_score_per_frame(target, constant, mask)
+    # E||c-y||^2 = 1, variance term is zero.
+    assert torch.isclose(es, torch.tensor([[1.0]]))
+    samples = torch.stack(
+        [torch.zeros_like(target), torch.ones_like(target)], dim=0
+    )
+    es2 = energy_score_per_frame(target, samples, mask)
+    # First term 1; sample variance of the two fields = 0.5.
+    assert torch.isclose(es2, torch.tensor([[0.5]]))
+    mask[0, 0, 0] = False
+    es3 = energy_score_per_frame(target, samples, mask)
+    # Remaining pixel is target=1, samples 0/1: MSE term 0.5, variance term 0.25.
+    assert torch.isclose(es3, torch.tensor([[0.25]]))
 
 
 def test_ensemble_crps_single_and_small_ensemble() -> None:
