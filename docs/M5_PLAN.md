@@ -37,6 +37,9 @@
   不确定性定义为 MC sample VIL fields 的 std，当前 bin 边界为
   `[0,0.01,0.02,0.05,0.1,0.2,0.5,1.0]`。2-window×2-sample debug smoke 中
   overall Pearson=0.476、mean error 随不确定性 bin 上升。
+- MC evaluator 支持 `--reliability`：计算 nominal coverage 0.1..0.9 的
+  reliability curve；2-window×2-sample debug smoke 中 coverage 约
+  0.055..0.42，明显欠覆盖，需用正式 MC=20/正式模型重新评估。
 - `scripts/uncertainty_diagnostics.py`：单个 validation window 的 local/global
   variance、loading RMS、global covariance contribution、decoder variance 和
   PNG/NPZ 输出；用于 global uncertainty diagnostics 的第一版。
@@ -63,4 +66,4 @@
   global covariance contribution、decoder variance 的图/数组输出，并在 MC
   evaluator 中给出误差—不确定性相关/分箱结果；完整 validation 集聚合和完整
   loading-map 报告仍待完成。
-- Reliability curve、Energy Score（可选）和最终论文级表格/图。
+- Energy Score（可选）和最终论文级表格/图。

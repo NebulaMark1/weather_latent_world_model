@@ -326,3 +326,13 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   少的最高 bin 不稳定）。这验证了误差—不确定性关系 pipeline；2 个 MC sample
   的结果不能作为正式结论。
 - 当前 60 个 pytest 全部通过。
+
+## 2026-12-18：reliability curve 选项
+
+- `evaluate_probabilistic.py` 新增 `--reliability`，计算 nominal coverage
+  0.1..0.9 的 coverage/reliability 曲线。
+- hierarchical 20-epoch debug checkpoint、2 windows ×2 samples smoke：
+  nominal 0.1..0.9 对应 overall coverage 约 0.055、0.109、0.162、0.212、
+  0.260、0.304、0.346、0.384、0.420；在这个 2-sample debug smoke 中明显
+  欠覆盖。正式评估需用 MC=20 和正式模型重新测量。
+- 当前 60 个 pytest 全部通过。

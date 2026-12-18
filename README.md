@@ -283,7 +283,8 @@ run -g 1 -t 2h --name wlwm-prob-eval ~/venv/bin/python \
 
 The default MC count is the checkpoint config's `evaluation.mc_samples`
 (20).  Batch size defaults to 1 for memory; use `--max-windows` for a quick
-subset.  Metric definitions and pending reliability/energy/diagnostic work are
+subset.  Add `--reliability` for a 10%..90% coverage curve.  Metric definitions
+and pending reliability/energy/diagnostic work are
 in [docs/M5_PLAN.md](docs/M5_PLAN.md).  Ablation training runs (Model A/B/C,
 VIL-only, K variants, no-loading/reconstruction variants) remain to be run on
 the complete data; their configs are listed in

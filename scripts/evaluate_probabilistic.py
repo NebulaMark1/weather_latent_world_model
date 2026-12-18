@@ -120,6 +120,11 @@ def main() -> None:
     parser.add_argument("--num-workers", type=int, default=None)
     parser.add_argument("--mc-samples", type=int, default=None)
     parser.add_argument("--coverage-levels", nargs="+", type=float, default=[0.5, 0.9])
+    parser.add_argument(
+        "--reliability",
+        action="store_true",
+        help="also compute a 10%%..90%% nominal-coverage reliability curve",
+    )
     parser.add_argument("--variogram-p", type=float, default=0.5)
     parser.add_argument("--device", default=None)
     parser.add_argument("--amp", action="store_true")
@@ -195,6 +200,12 @@ def main() -> None:
     coverage_levels = [float(level) for level in args.coverage_levels]
     if any(not 0.0 < level < 1.0 for level in coverage_levels):
         raise SystemExit("coverage levels must be in (0, 1)")
+    reliability_levels = (
+        [i / 10.0 for i in range(1, 10)] if args.reliability else []
+    )
+    all_coverage_levels = list(
+        dict.fromkeys(coverage_levels + reliability_levels)
+    )
     # The decoder upsamples the latent grid by 8 in each dimension.
     vil_height = int(model_cfg.get("latent_height", 48)) * 8
     vil_width = int(model_cfg.get("latent_width", 48)) * 8
@@ -215,10 +226,10 @@ def main() -> None:
     metric_sums = {name: [0.0] * n_leads for name in metric_names}
     metric_counts = {name: [0.0] * n_leads for name in metric_names}
     coverage_sums = {
-        level: [0.0] * n_leads for level in coverage_levels
+        level: [0.0] * n_leads for level in all_coverage_levels
     }
     coverage_counts = {
-        level: [0.0] * n_leads for level in coverage_levels
+        level: [0.0] * n_leads for level in all_coverage_levels
     }
     variogram_sums = [0.0] * n_leads
     variogram_counts = [0.0] * n_leads
@@ -333,7 +344,7 @@ def main() -> None:
                 crps_gaussian_mean,
                 target_mask,
             )
-            for level in coverage_levels:
+            for level in all_coverage_levels:
                 membership = ensemble_coverage_membership(
                     target, sample_fields, level
                 )
@@ -434,7 +445,7 @@ def main() -> None:
                 f"{level:g}": _finalize_frame_metric(
                     coverage_sums[level], coverage_counts[level]
                 )
-                for level in coverage_levels
+                for level in all_coverage_levels
             },
             "variogram": {
                 "p": args.variogram_p,
@@ -501,6 +512,19 @@ def main() -> None:
         },
         "elapsed_sec": time.time() - t0,
     }
+    if args.reliability:
+        coverage_record = record["probabilistic_metrics"]["coverage"]
+        record["probabilistic_metrics"]["reliability"] = {
+            "nominal": reliability_levels,
+            "coverage_overall": [
+                coverage_record[f"{level:g}"]["overall"]
+                for level in reliability_levels
+            ],
+            "coverage_per_lead": [
+                coverage_record[f"{level:g}"]["per_lead"]
+                for level in reliability_levels
+            ],
+        }
     out_path = Path(
         args.out or checkpoint_path.parent / f"eval_prob_{args.split}.json"
     )
