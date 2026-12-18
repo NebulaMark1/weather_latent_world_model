@@ -521,3 +521,15 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - 备注：当前 local/hierarchical trainer 的 validation 仍每个 batch 采样一次，
   没有使用 `training.val_mc_samples=20`；B/C 的 early-stop 决策可能受单样本
   NLL 噪声影响，正式训练前需要明确 validation 采样/选择协议。
+
+## 2026-12-18：正式 staged VIL-only 消融完成
+
+- debug job 1293 使用 `configs/pilot_vil_only_deterministic.yaml`，与 Stage A
+  official pilot 相同的 2018-train/2019-val staged manifest、seed、20 epochs、
+  256-window validation 和 early stopping；仅 input_modalities 改为 `[vil]`；
+- best epoch 19；在全部 1293 val windows 上：
+  - encoded MSE=505.03、MAE=9.883、threshold-16 CSI=0.7470、POD=0.8334、
+    SUCR=0.8782、BIAS=0.9490；
+  - 对比 Stage A multimodal：507.09、9.808、0.7472、0.8300、0.8822、0.9409；
+- 两者几乎持平，VIL-only 的 MSE 略低但其他指标略差；在该 staged 数据上 IR
+  模态没有表现出可辨识的增益。完整 train/test 仍待验证。

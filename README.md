@@ -61,6 +61,8 @@ The staged compute/experiment plan is in
   A 32-window official-staged-val subset MC=20 evaluation has been run for
   Stage B/C: Stage C has better mixture NLL/CRPS/Variogram/Energy and near-nominal
   90% coverage than Stage B, while full deterministic metrics still favor Stage A.
+  A staged official VIL-only deterministic ablation is essentially tied with
+  the multimodal Stage A on val (MSE 505.03 vs 507.09; CSI16 0.7470 vs 0.7472).
   A first uncertainty-diagnostics script and error-uncertainty analysis are also
   implemented.  See
   [docs/M5_PLAN.md](docs/M5_PLAN.md).

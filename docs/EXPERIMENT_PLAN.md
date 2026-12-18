@@ -111,6 +111,7 @@
   variogram/Energy Score 优于 Stage B，90% coverage 接近 nominal。完整 val/test
   的 MC=20 评估、uncertainty diagnostics 完整版和消融正式训练仍待完成；
   VIL-only、K=4/16、no-reconstruction、no-loading 消融配置已准备；已完成
-  VIL-only deterministic 的初步 debug 消融，单窗口 diagnostics 脚本、reliability
+  VIL-only deterministic 的 debug 消融和 staged official 消融（Val MSE 505.03 vs
+  Stage A 507.09，CSI16 0.7470 vs 0.7472，几乎持平），单窗口 diagnostics 脚本、reliability
   curve、误差—不确定性分析和 Energy Score 已实现；模态缺失评估支持
   `--drop-modalities`。当前测试总数 63。

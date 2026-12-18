@@ -71,6 +71,9 @@
     0.5/0.9=0.6679/0.9046、Variogram=19.19、EnergyScore=1163.76；
   - 这是 32-window 子集的非正式结果；Stage C 在概率指标上优于 B，但完整
     val/test 与正式消融仍待完成。
+- 官方 staged val 的 VIL-only deterministic 消融（与 Stage A 同 seed/epoch）：
+  MSE=505.03、MAE=9.883、CSI16=0.7470，与 multimodal Stage A
+  （507.09/9.808/0.7472）几乎持平；IR 模态在该 staged 数据上增益不明显。
 
 ## 仍待完成
 

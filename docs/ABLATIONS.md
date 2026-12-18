@@ -40,6 +40,21 @@
 完整 2018 train 和正式 2019 val/test split 上重新运行；当前结果只验证了
 VIL-only 配置和数据/训练路径。
 
+## 正式 staged VIL-only 消融（2026-12-18）
+
+在官方 staged manifest（train 537 / val 431 events）上，使用与 Stage A
+deterministic 相同的 seed、20 epochs、256-window validation 和 early stopping；
+唯一差异是 input_modalities 从三模态改为 `[vil]`：
+
+| 模型 | encoded MSE | MAE | threshold-16 CSI | POD | SUCR | BIAS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stage A multimodal | 507.09 | 9.808 | 0.7472 | 0.8300 | 0.8822 | 0.9409 |
+| VIL-only deterministic | 505.03 | 9.883 | 0.7470 | 0.8334 | 0.8782 | 0.9490 |
+
+两者几乎持平；VIL-only 的 MSE 略低，但 MAE/CSI/SUCR/BIAS 略差。这说明在该
+staged 数据规模上 IR 模态没有得到可辨识的增益；它也与此前的内部 val 缺失模态
+结果方向一致。仍需在完整 2018 train 和正式 test 上验证。
+
 ## 缺失模态结果（内部 2018 val，非正式）
 
 在内部 2018 Stage A 最终 checkpoint（best epoch 20）上，对 321 个内部 val
