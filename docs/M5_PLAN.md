@@ -46,6 +46,9 @@
 - 新增 energy score（p=2，基于 MC sample VIL fields）：按
   `E||X-y||^2 - 0.5 E||X-X'||^2` 计算，使用 valid pixel；当前 MC=1 CPU smoke
   中退化为 valid pixel squared-error 之和（约 903.7）。
+- `scripts/summarize_evaluations.py`：把多个 deterministic/probabilistic eval
+  JSON 汇总为 CSV/Markdown 对比表（NLL/CRPS/Variogram/Energy/coverage/
+  threshold metrics）；已在 debug eval 文件上验证。
 - `scripts/uncertainty_diagnostics.py`：单个 validation window 的 local/global
   variance、loading RMS、global covariance contribution、decoder variance 和
   PNG/NPZ 输出；用于 global uncertainty diagnostics 的第一版。

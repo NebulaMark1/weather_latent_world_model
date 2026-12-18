@@ -364,3 +364,11 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   当前 61 个 pytest 通过。
 - local debug checkpoint 的 MC=1 CPU smoke 中得到 energy_score≈903.7，符合单
   样本下退化为 squared-error 之和的预期。
+
+## 2026-12-18：evaluation summary 工具
+
+- 新增 `scripts/summarize_evaluations.py`：汇总多个 deterministic/probabilistic
+  eval JSON，输出 CSV/Markdown；字段包括 MSE/MAE、NLL、CRPS、Variogram、Energy
+  Score、coverage、threshold CSI/POD/SUCR/BIAS 和 KL。
+- 已用 debug pilots/ablations 的 eval JSON 生成 `outputs/eval_summary_debug.csv`
+  和 `.md` 作为工具验证；正式结果表待正式 checkpoint。
