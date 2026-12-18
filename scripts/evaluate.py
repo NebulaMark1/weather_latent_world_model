@@ -1,0 +1,138 @@
+#!/usr/bin/env python
+"""Evaluate a deterministic Stage A checkpoint on a split."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import torch
+from torch.utils.data import DataLoader
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
+from sevir_hwlm.metrics.deterministic import (  # noqa: E402
+    finalize_regression_metrics,
+    masked_regression_sums,
+)
+from sevir_hwlm.models.world_model import build_deterministic_model  # noqa: E402
+from sevir_hwlm.trainers.checkpoint import load_torch_state  # noqa: E402
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--split", default="val", choices=["train", "val", "test"])
+    parser.add_argument("--max-windows", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--num-workers", type=int, default=None)
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--out", default=None)
+    parser.add_argument("--amp", action="store_true")
+    args = parser.parse_args()
+
+    checkpoint_path = Path(args.checkpoint)
+    checkpoint = load_torch_state(checkpoint_path)
+    cfg = checkpoint["config"]
+    model_cfg = cfg["model"]
+    if model_cfg.get("use_local_gaussian", False) or model_cfg.get(
+        "use_global_gaussian", False
+    ):
+        raise SystemExit("this evaluation script is for the deterministic Stage A model")
+
+    device = torch.device(
+        args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    )
+    use_amp = bool(args.amp) and device.type == "cuda"
+    training = cfg["training"]
+    batch_size = int(args.batch_size or training.get("batch_size", 4))
+    num_workers = int(
+        args.num_workers
+        if args.num_workers is not None
+        else training.get("num_workers", 4)
+    )
+    seed = int(cfg.get("seed", 0))
+
+    dataset = create_dataset(
+        cfg, args.split, max_windows=args.max_windows, seed=seed
+    )
+    if len(dataset) == 0:
+        raise SystemExit(f"split {args.split!r} is empty")
+    loader_kwargs = {}
+    if num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+        loader_kwargs["prefetch_factor"] = 2
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=device.type == "cuda",
+        collate_fn=collate_batch,
+        **loader_kwargs,
+    )
+
+    model = build_deterministic_model(cfg).to(device)
+    model.load_state_dict(checkpoint["model"])
+    model.eval()
+    input_modalities = tuple(
+        cfg["data"].get("input_modalities", ("vil", "ir069", "ir107"))
+    )
+
+    n_leads = int(cfg["model"].get("forecast_frames", 12))
+    squared = [0.0] * n_leads
+    absolute = [0.0] * n_leads
+    counts = [0.0] * n_leads
+    n_windows = 0
+    t0 = time.time()
+    with torch.no_grad():
+        for batch in loader:
+            batch = {
+                key: value.to(device, non_blocking=True)
+                if torch.is_tensor(value)
+                else value
+                for key, value in batch.items()
+            }
+            with torch.amp.autocast(
+                device_type="cuda", dtype=torch.float16, enabled=use_amp
+            ):
+                out = model(
+                    **{m: batch[f"{m}_input"] for m in input_modalities},
+                    reconstruct=False,
+                )
+                pred = out["pred_mean"].float()
+            target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
+            mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4)
+            stats = masked_regression_sums(pred, target, mask, scale=254.0)
+            for k in range(n_leads):
+                squared[k] += float(stats["squared_error"][k].item())
+                absolute[k] += float(stats["absolute_error"][k].item())
+                counts[k] += float(stats["count"][k].item())
+            n_windows += int(pred.shape[0])
+
+    metrics = finalize_regression_metrics(squared, absolute, counts)
+    record = {
+        "checkpoint": str(checkpoint_path),
+        "split": args.split,
+        "n_windows": n_windows,
+        "amp": use_amp,
+        "metrics": metrics,
+        "elapsed_sec": time.time() - t0,
+    }
+    out_path = Path(
+        args.out or checkpoint_path.parent / f"eval_{args.split}.json"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=2)
+    print(json.dumps(record, indent=2))
+    print(f"wrote {out_path}")
+
+
+if __name__ == "__main__":
+    main()

@@ -16,8 +16,12 @@ the authoritative specification.
 
 - **Milestone 1 (data pipeline)** is in progress: catalog parsing, event-level
   split, 13+12 window manifest, VIL/IR preprocessing, masked targets, synthetic
-  tests, and data inspection tooling.
-- **Milestone 2 (deterministic baseline)** is next.
+  tests, and data inspection tooling.  Real-data inspection and IR statistics
+  are pending the raw-data download.
+- **Milestone 2 (deterministic baseline)**: model, masked losses, trainer with
+  resumable checkpoints, and evaluation script are implemented and covered by
+  CPU unit/smoke tests.  A GPU feasibility test at 384x384 passed.  Training
+  and the 8-16 sample overfit test are pending real data.
 - Milestones 3-5 (Local Gaussian RSSM, Hierarchical Gaussian RSSM, full
   probabilistic evaluation) are not implemented yet.
 
@@ -48,9 +52,10 @@ SEVIR raw files are stored in HDF5 files with the layout
 ```
 
 `CATALOG.csv` is needed.  Raw files are listed at
-`s3://sevir` (`--no-sign-request`) and are **not** committed to Git.  The three
-required modalities total about 245 GB for all years; IR069/IR107 only become
-available from 2018-01-19, so multimodal experiments start then.
+`s3://sevir` (`--no-sign-request`) and are **not** committed to Git.  The full
+three-modality archive is about 245 GB; the files needed by the current
+manifest are about 215 GB.  IR069/IR107 only become available from
+2018-01-19, so multimodal experiments start then.
 
 ### Splits and windows
 
@@ -103,11 +108,11 @@ sevir_hwlm/
 │   ├── preprocessing.py  VIL/IR decoding, masks, resizing
 │   ├── sevir_dataset.py  PyTorch Dataset for raw SEVIR HDF5 windows
 │   └── datamodule.py     collate + DataLoader factory
-├── models/               (M2+)
-├── losses/               (M2+)
-├── metrics/              (M2+)
-└── trainers/             (M2+)
-scripts/                  manifest builder, stats, inspection, S3 downloader
+├── models/               causal 3D encoders, gated fusion, ConvGRU, decoder
+├── losses/               masked MSE/MAE
+├── metrics/              deterministic per-lead MSE/MAE
+└── trainers/             checkpoint/RNG helpers, scheduler, training loop
+scripts/                  manifest, stats, inspect, download, train, evaluate
 tests/                    unit tests (synthetic SEVIR fixtures)
 docs/                     notes and decisions
 ```
@@ -136,10 +141,45 @@ range requests:
 
 Use `--only-splits train` or `--include <substring>` to stage the download.
 
+## Deterministic baseline (Milestone 2)
+
+The Stage A model is the planned deterministic latent state-space model:
+
+- three independent causal 3D CNN encoders + per-timestep GAP gated fusion;
+- deterministic prior/posterior mean networks around a ConvGRU state;
+- a shared 2D VIL decoder;
+- 13 posterior updates, then 12 prior-only autoregressive rollout steps.
+
+The per-time GroupNorm in the 3D encoders is deliberate: a normal 5D GroupNorm
+would normalize across the time axis and leak future frames into earlier
+features.
+
+```bash
+# GPU commands on 252 must go through Slurm
+run -g 1 -t 30m --name wlwm-overfit ~/venv/bin/python scripts/train.py \
+  --config configs/deterministic.yaml --output-dir outputs/overfit \
+  --epochs 50 --max-train-windows 16 --max-val-windows 16
+
+run -g 1 -t 15m --name wlwm-eval ~/venv/bin/python scripts/evaluate.py \
+  --checkpoint outputs/overfit/best.pt --split val --max-windows 16
+```
+
+`scripts/train.py` resumes automatically from `latest.pt` in the output
+directory and saves optimizer/scheduler/RNG state, run metadata, and
+`metrics.jsonl`.  It handles SIGUSR1 by setting a flag, saving at the next safe
+point, and exiting; the same command can continue from the saved state.
+
+Measured on one RTX 5090 (32 GB), 384x384, AMP, including the optional
+reconstruction branch: batch 4 peaks at about 25.7 GB and takes about 2.6 s per
+optimizer step after cuDNN warm-up; batch 2 peaks at about 12.9 GB.  The full
+19,038-window train split at batch 4 is therefore about 3.4 h per epoch; a
+complete 80-epoch run on one GPU is a multi-day job.  Plan the experiment
+schedule accordingly (subset, shorter run, or multi-GPU support later).
+
 ## Tests
 
 ```bash
-TMPDIR=/data4/liaozheyu/tmp ~/venv/bin/python -m pytest -q
+~/venv/bin/python -m pytest -q
 ```
 
 The tests create tiny synthetic HDF5 files in the `SEVIR` raw layout; no real

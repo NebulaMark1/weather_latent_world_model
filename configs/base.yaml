@@ -38,6 +38,8 @@ model:
   use_global_gaussian: true
   input_mask_channels: false
   reconstruction: true
+  encoder_num_res_blocks: 2
+  norm_groups: 8
 
 training:
   optimizer: AdamW
@@ -57,6 +59,11 @@ training:
   train_mc_samples: 1
   val_mc_samples: 20
   early_stopping_patience: 12
+  mse_weight: 1.0
+  mae_weight: 1.0
+  log_every_steps: 50
+  max_train_windows: null
+  max_val_windows: null
 
 evaluation:
   deterministic_metrics: [mse, mae, csi, pod, sucr, bias]
