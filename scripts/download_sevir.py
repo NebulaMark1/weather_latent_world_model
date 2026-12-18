@@ -45,6 +45,7 @@ def main() -> None:
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
     parser.add_argument("--workers", type=int, default=24)
     parser.add_argument("--chunk", type=int, default=1 << 20)
+    parser.add_argument("--part-timeout", type=float, default=180.0)
     parser.add_argument(
         "--only-splits", nargs="+", choices=["train", "val", "test"], default=None
     )
@@ -110,7 +111,13 @@ def main() -> None:
                 flush=True,
             )
             continue
-        download(url, str(out), chunk=args.chunk, workers=args.workers)
+        download(
+            url,
+            str(out),
+            chunk=args.chunk,
+            workers=args.workers,
+            part_timeout=args.part_timeout,
+        )
 
     print(f"selected {len(selected)} files, {total_expected / 1e9:.1f} GB total", flush=True)
 

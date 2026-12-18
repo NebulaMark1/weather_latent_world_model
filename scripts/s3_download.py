@@ -22,7 +22,8 @@ def download(
     chunk: int = 1 << 20,
     workers: int = 16,
     retries: int = 5,
-    timeout: tuple[int, int] = (15, 180),
+    timeout: tuple[int, int] = (15, 60),
+    part_timeout: float = 180.0,
 ) -> None:
     head = requests.head(url, timeout=30)
     head.raise_for_status()
@@ -40,6 +41,7 @@ def download(
             return want
         for attempt in range(retries):
             try:
+                deadline = time.monotonic() + part_timeout
                 with requests.get(
                     url,
                     headers={"Range": f"bytes={start}-{end}"},
@@ -52,6 +54,10 @@ def download(
                     tmp = path + ".tmp"
                     with open(tmp, "wb") as f:
                         for block in r.iter_content(1 << 16):
+                            if time.monotonic() > deadline:
+                                raise TimeoutError(
+                                    f"part {i} exceeded {part_timeout:.0f}s"
+                                )
                             f.write(block)
                 if os.path.getsize(tmp) != want:
                     raise RuntimeError(
@@ -101,8 +107,15 @@ def main() -> None:
     parser.add_argument("out")
     parser.add_argument("--chunk", type=int, default=1 << 20)
     parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--part-timeout", type=float, default=180.0)
     args = parser.parse_args()
-    download(args.url, args.out, args.chunk, args.workers)
+    download(
+        args.url,
+        args.out,
+        args.chunk,
+        args.workers,
+        part_timeout=args.part_timeout,
+    )
 
 
 if __name__ == "__main__":
