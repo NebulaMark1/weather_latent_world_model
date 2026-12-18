@@ -21,8 +21,8 @@ The staged compute/experiment plan is in
 - **Milestone 1 (data pipeline)**: catalog parsing, event-level split, 13+12
   windows, VIL/IR preprocessing, masked targets, synthetic tests, and real-data
   checks (IR069/IR107/VIL layout, missing-value conventions, catalog mapping,
-  IR statistics, visualization) are complete on the downloaded dev block.  The
-  full raw-data download continues for training.
+  IR statistics, visualization) are complete.  The full 2018 VIL file has now
+  been downloaded and checked; the 2019 val block is downloading.
 - **Milestone 2 (deterministic baseline)**: model, masked losses, trainer with
   resumable checkpoints, and evaluation script are implemented.  A GPU
   feasibility test at 384x384, an end-to-end synthetic smoke run, a real

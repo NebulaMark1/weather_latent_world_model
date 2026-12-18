@@ -59,8 +59,9 @@
 ## 执行状态（2026-12-18）
 
 - M1：真实 IR069/IR107/VIL 的布局、缺失值、catalog mapping、IR stats 和
-  dataset 读取均已检查；VIL 的完整 12.37 GB 文件仍在下载，current checks 使用
-  已落盘分片构造的 partial prefix。完整文件到达后仍需补一次完整文件检查。
+  dataset 读取均已检查；VIL 的完整 12.37 GB 文件已落盘并通过完整文件检查
+  （1712 events、id/catalog 一致、uint8/0..254/255 missing）。下载队列已切换到
+  2019 Jan-Jun val block（3 文件约 16.3 GB，仍在下载）。
 - M2：真实 16 窗口 overfit 和一轮真实 debug split 训练→评估已完成（partial VIL，
   debug split，非正式结果）；另跑完 20-epoch debug-split 调度 pilot（完整
   warmup+cosine、960 steps、无发散），Stage A 正式 pilot 仍待完整 VIL 和

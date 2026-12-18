@@ -92,6 +92,21 @@ valid value range: 0..254; missing = 255
 并通过 `SEVIRWindowDataset` 读取、Resize、mask 和 `inspect_data.py` 可视化验证。
 该 partial 文件的 `id` dataset 在文件末尾、不在前缀内，但训练 dataset 不使用它。
 
+## 2026-12-18：完整 VIL 文件检查
+
+2018 Jan-Apr VIL 文件完整落盘（12,369,823,840 bytes，12.37 GB）并通过
+`scripts/check_raw_file.py`：
+
+- root keys `['id','vil']`，`vil` shape `(1712, 384, 384, 49)` uint8；chunks=None，
+  无压缩；
+- catalog 1712 行、1700 unique IDs；HDF5 `id` 顺序和 catalog `file_index` 一致；
+- 抽查前 8 个 event：valid range 0..254，缺失计数 0；catalog 与 HDF5 的
+  `pct_missing` 差值最大 0；
+- 之前 partial prefix 已对含 missing 的事件验证 255 缺失约定；完整文件现在可用。
+
+下载队列已切换到 2019 Jan-Jun val block（3 个文件，共约 16.3 GB），仍在下载；
+2018 train block 之后还有其余 train/val/test 文件。
+
 ## 2026-12-18：真实数据小批次 overfit（Test F）
 
 - 数据：真实 SEVIR 事件，partial VIL 前缀 + 完整 IR069/IR107；
