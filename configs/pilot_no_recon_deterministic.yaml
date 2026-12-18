@@ -1,0 +1,8 @@
+extends: ablation_no_recon_deterministic.yaml
+
+# Staged official-pilot ablation: no history reconstruction, same events and
+# pilot schedule as Stage A.
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6
