@@ -40,6 +40,9 @@
 - MC evaluator 支持 `--reliability`：计算 nominal coverage 0.1..0.9 的
   reliability curve；2-window×2-sample debug smoke 中 coverage 约
   0.055..0.42，明显欠覆盖，需用正式 MC=20/正式模型重新评估。
+- MC evaluator 每个 lead 输出 predictive std / predictive variance（MC sample VIL
+  fields 的 population std），用于检查不同预报时效的预测方差；MC=1 的 CPU smoke
+  中 std=variance=0、Pearson=None，符合单样本预期。
 - `scripts/uncertainty_diagnostics.py`：单个 validation window 的 local/global
   variance、loading RMS、global covariance contribution、decoder variance 和
   PNG/NPZ 输出；用于 global uncertainty diagnostics 的第一版。

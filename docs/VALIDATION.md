@@ -327,6 +327,15 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   的结果不能作为正式结论。
 - 当前 60 个 pytest 全部通过。
 
+## 2026-12-18：per-lead predictive variance
+
+- `evaluate_probabilistic.py` 现在输出每个 lead 的 `predictive_std` 和
+  `predictive_variance`（MC sample VIL fields 的 population std/variance），
+  可直接用于“不同预测时效下预测方差”的评估。
+- local debug checkpoint、1 window ×1 MC sample、CPU smoke：predictive
+  std=variance=0、error-uncertainty Pearson=None（单样本预期），mixture NLL
+  和 ensemble CRPS 仍有限；代码编译和 60 个 pytest 通过。
+
 ## 2026-12-18：reliability curve 选项
 
 - `evaluate_probabilistic.py` 新增 `--reliability`，计算 nominal coverage

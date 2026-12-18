@@ -222,6 +222,8 @@ def main() -> None:
         "mean_component_nll",
         "crps_ensemble",
         "crps_gaussian_mean",
+        "predictive_std",
+        "predictive_variance",
     )
     metric_sums = {name: [0.0] * n_leads for name in metric_names}
     metric_counts = {name: [0.0] * n_leads for name in metric_names}
@@ -363,7 +365,19 @@ def main() -> None:
             )
             _accumulate_lead_scores(variogram_sums, variogram_counts, vscores)
 
-            uncertainty_std = sample_fields.std(dim=0)
+            uncertainty_std = sample_fields.std(dim=0, unbiased=False)
+            _accumulate_frame_metric(
+                metric_sums["predictive_std"],
+                metric_counts["predictive_std"],
+                uncertainty_std,
+                target_mask,
+            )
+            _accumulate_frame_metric(
+                metric_sums["predictive_variance"],
+                metric_counts["predictive_variance"],
+                uncertainty_std.pow(2),
+                target_mask,
+            )
             for k in range(n_leads):
                 valid = target_mask[:, k]
                 x = uncertainty_std[:, k][valid].double()
@@ -441,6 +455,14 @@ def main() -> None:
                     metric_counts["crps_gaussian_mean"],
                 ),
             },
+            "predictive_std": _finalize_frame_metric(
+                metric_sums["predictive_std"],
+                metric_counts["predictive_std"],
+            ),
+            "predictive_variance": _finalize_frame_metric(
+                metric_sums["predictive_variance"],
+                metric_counts["predictive_variance"],
+            ),
             "coverage": {
                 f"{level:g}": _finalize_frame_metric(
                     coverage_sums[level], coverage_counts[level]
