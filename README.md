@@ -12,6 +12,7 @@ local-only models.  The design follows
 [Weather_Latent_World_Model.md](Weather_Latent_World_Model.md); that document is
 the authoritative specification.  Implementation choices and measured compute
 are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
+Real-data checks are recorded in [docs/VALIDATION.md](docs/VALIDATION.md).
 
 ## Status
 
@@ -42,7 +43,8 @@ checkpoint + resume has been implemented and accepted.
 ## Data
 
 SEVIR raw files are stored in HDF5 files with the layout
-`file[<modality>][<file_index>]` of shape `(H, W, 49)`:
+`file[<modality>][<file_index>]` of shape `(H, W, 49)`; each raw file also stores
+an `id` dataset whose order matches the catalog `file_index`:
 
 ```text
 /data4/liaozheyu/data/sevir/
