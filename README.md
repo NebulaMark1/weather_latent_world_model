@@ -27,7 +27,8 @@ The staged compute/experiment plan is in
   resumable checkpoints, and evaluation script are implemented.  A GPU
   feasibility test at 384x384, an end-to-end synthetic smoke run, a real
   16-window overfit test, and a one-epoch real-data debug training+eval run
-  passed.  The official pilot on the full split is pending the remaining data.
+  passed.  A 20-epoch real-data debug-split schedule pilot also completed;
+  the official pilot on the full split is pending the remaining data.
 - **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
   and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
   weight initialization, and trainer support are implemented.  CPU tests pass,

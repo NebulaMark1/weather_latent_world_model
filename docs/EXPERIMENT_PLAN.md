@@ -62,7 +62,9 @@
   dataset 读取均已检查；VIL 的完整 12.37 GB 文件仍在下载，current checks 使用
   已落盘分片构造的 partial prefix。完整文件到达后仍需补一次完整文件检查。
 - M2：真实 16 窗口 overfit 和一轮真实 debug split 训练→评估已完成（partial VIL，
-  debug split，非正式结果）；Stage A 正式 pilot 仍待完整 VIL 和 2019 val 块。
+  debug split，非正式结果）；另跑完 20-epoch debug-split 调度 pilot（完整
+  warmup+cosine、960 steps、无发散），Stage A 正式 pilot 仍待完整 VIL 和
+  2019 val 块。
 - 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
   （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
   正式 pilot 仍会按同一命令/输出目录监控。

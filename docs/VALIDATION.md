@@ -222,3 +222,17 @@ DECISIONS 中的 3.4 h/epoch、11 天等排期估计已修正为约 22–38 min/
 `build_world_model` 能按预期构建模型（VIL-only encoder 只有一个 modality，K 和
 loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在反向传播中
 不接收梯度。当前 57 个 pytest 全部通过；正式消融训练仍依赖完整数据。
+
+## 2026-12-18：20-epoch debug-split schedule pilot
+
+- 数据仍是真实 partial-VIL 的 debug split（64 train / 20 val events，192/60 窗口，
+  非正式 split）；deterministic Stage A，batch 4，20 epoch，共 960 optimizer steps。
+- 训练完整走过 5 epoch warmup + cosine 衰减，无 NaN/发散；best epoch=20，
+  val forecast_total=0.03136、val MSE=0.00378、val MAE=0.02758（normalized VIL）。
+- 本次前 5 个 epoch 的 validation 指标与之前 5-epoch resume run 完全一致
+  （例如 val_total 0.09409→0.03986），验证了相同 seed/config 下数据顺序和验证的
+  可复现性；epoch 5 的 LR 因总 epoch 不同而不同，validation 指标仍一致。
+- evaluate.py 复算 encoded-scale 指标：MSE=243.95、MAE=7.006；threshold=16 的
+  overall CSI=0.7166、POD=0.8336、SUCR=0.8361、BIAS=0.997。与 trainer val
+  MSE=0.00378×254²≈243.9、MAE=0.02758×254≈7.005 一致。
+- 这仍是 debug split/partial VIL 的稳定性验证，不是正式 Stage A pilot 结果。
