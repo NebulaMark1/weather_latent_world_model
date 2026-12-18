@@ -21,8 +21,9 @@ are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
   are pending the raw-data download.
 - **Milestone 2 (deterministic baseline)**: model, masked losses, trainer with
   resumable checkpoints, and evaluation script are implemented and covered by
-  CPU unit/smoke tests.  A GPU feasibility test at 384x384 passed.  Training
-  and the 8-16 sample overfit test are pending real data.
+  CPU unit/smoke tests.  A GPU feasibility test at 384x384 and an end-to-end
+  synthetic train+eval smoke run passed.  Training and the 8-16 sample overfit
+  test on real SEVIR data are pending the raw-data download.
 - Milestones 3-5 (Local Gaussian RSSM, Hierarchical Gaussian RSSM, full
   probabilistic evaluation) are not implemented yet.
 
@@ -199,3 +200,13 @@ schedule accordingly (subset, shorter run, or multi-GPU support later).
 
 The tests create tiny synthetic HDF5 files in the `SEVIR` raw layout; no real
 data is required.
+
+A persistent synthetic smoke dataset (6 events across all splits, 18 windows)
+can be generated for a GPU/end-to-end check:
+
+```bash
+~/venv/bin/python scripts/make_smoke_data.py --data-root /data4/liaozheyu/data/sevir --name _smoke
+```
+
+Then pass `--manifest-dir .../_smoke/manifests` and
+`--ir-stats-path .../_smoke/manifests/ir_stats.json` to `scripts/train.py`.
