@@ -1,0 +1,8 @@
+extends: ablation_vil_only_deterministic.yaml
+
+# Staged official-pilot ablation: VIL-only input on the same 2018 train /
+# 2019 val events, with the same pilot schedule as Stage A.
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6
