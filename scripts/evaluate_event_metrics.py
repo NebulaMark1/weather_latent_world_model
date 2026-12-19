@@ -22,13 +22,21 @@ from sevir_hwlm.evaluation.shared_noise import (  # noqa: E402
     draw_shared_noise,
     make_noise_generator,
 )
+from sevir_hwlm.evaluation.spatial_correlation import (  # noqa: E402
+    FiniteGaussianField,
+)
+from sevir_hwlm.evaluation.spatial_projection import (  # noqa: E402
+    projection_variance_terms,
+)
 from sevir_hwlm.losses.masked import per_frame_masked_mean  # noqa: E402
 from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     ensemble_crps,
     mixture_gaussian_nll,
+    regional_analytic_from_moments,
     regional_analytic_mixture_metrics,
     regional_analytic_shared_noise_metrics,
     regional_mixture_metrics,
+    regional_mean,
 )
 from sevir_hwlm.models.gaussian import clamp_logvar  # noqa: E402
 from sevir_hwlm.models.world_model import build_world_model  # noqa: E402
@@ -91,6 +99,18 @@ def main() -> None:
         default=0.0,
         help="inference-only shared spatial-noise strength rho in [0,1]",
     )
+    parser.add_argument(
+        "--correlation-length",
+        type=float,
+        default=None,
+        help="finite Gaussian correlation length in output pixels",
+    )
+    parser.add_argument(
+        "--coverage-levels",
+        nargs="+",
+        type=float,
+        default=[0.5, 0.9],
+    )
     args = parser.parse_args()
 
     checkpoint = load_torch_state(args.checkpoint)
@@ -106,6 +126,22 @@ def main() -> None:
     shared_noise_rho = float(args.shared_noise_rho)
     if not 0.0 <= shared_noise_rho <= 1.0:
         raise SystemExit("--shared-noise-rho must be in [0, 1]")
+    correlation_length = (
+        float(args.correlation_length)
+        if args.correlation_length is not None
+        else None
+    )
+    if correlation_length is not None:
+        if correlation_length <= 0:
+            raise SystemExit("--correlation-length must be positive")
+        if use_a2 or not local_gaussian:
+            raise SystemExit(
+                "--correlation-length requires a local/hierarchical model"
+            )
+        if shared_noise_rho <= 0:
+            raise SystemExit(
+                "--correlation-length requires --shared-noise-rho > 0"
+            )
     if shared_noise_rho > 0 and not (use_a2 or local_gaussian):
         raise SystemExit(
             "--shared-noise-rho requires a local/hierarchical or A2 model"
@@ -123,6 +159,18 @@ def main() -> None:
         if local_gaussian and not use_a2 and shared_noise_rho > 0
         else None
     )
+    finite_field = (
+        FiniteGaussianField(
+            int(cfg["data"].get("vil_height", 384)),
+            int(cfg["data"].get("vil_width", 384)),
+            correlation_length,
+            device=device,
+            dtype=torch.float32,
+        )
+        if correlation_length is not None
+        else None
+    )
+    coverage_levels = tuple(float(level) for level in args.coverage_levels)
 
     max_windows = args.max_windows
     if max_windows is None and not args.manifest_csv:
@@ -214,6 +262,29 @@ def main() -> None:
                     local_gaussian
                     and not use_a2
                     and shared_noise_rho > 0
+                    and finite_field is not None
+                    and noise_generator is not None
+                ):
+                    white = torch.randn(
+                        pred_mean.shape,
+                        device=pred_mean.device,
+                        dtype=pred_mean.dtype,
+                        generator=noise_generator,
+                    )
+                    spatial_noise = finite_field.sample(
+                        white.reshape(
+                            -1,
+                            pred_mean.shape[-2],
+                            pred_mean.shape[-1],
+                        )
+                    ).reshape_as(pred_mean)
+                    noise = combine_decoder_noise(
+                        epsilon, spatial_noise, shared_noise_rho
+                    )
+                elif (
+                    local_gaussian
+                    and not use_a2
+                    and shared_noise_rho > 0
                     and noise_generator is not None
                 ):
                     shared_noise = draw_shared_noise(
@@ -262,7 +333,7 @@ def main() -> None:
                     sample_fields,
                     target_mask,
                     scale,
-                    coverage_levels=(0.5, 0.9),
+                    coverage_levels=coverage_levels,
                 )
                 empirical_overall = _overall_from_sums(
                     empirical, empirical["n_regions"]
@@ -309,7 +380,42 @@ def main() -> None:
                         target_mask,
                         scale,
                         shared_noise_rho,
-                        coverage_levels=(0.5, 0.9),
+                        coverage_levels=coverage_levels,
+                        pit_bins=10,
+                        quantile_iterations=60,
+                    )
+                elif (
+                    local_gaussian
+                    and not use_a2
+                    and shared_noise_rho > 0
+                    and finite_field is not None
+                ):
+                    target_region, _ = regional_mean(
+                        target, target_mask, scale
+                    )
+                    mask_expanded = target_mask.unsqueeze(0).expand_as(
+                        component_means
+                    )
+                    component_region_means = regional_mean(
+                        component_means, mask_expanded, scale
+                    )[0]
+                    terms = projection_variance_terms(
+                        target_mask,
+                        component_logvars,
+                        scale,
+                        "mean",
+                        finite_fields=[finite_field],
+                    )
+                    component_vars = (
+                        (1.0 - shared_noise_rho) * terms["v0"]
+                        + shared_noise_rho * terms["v1_finite"][0]
+                    )
+                    analytic = regional_analytic_from_moments(
+                        target_region,
+                        component_region_means,
+                        component_vars,
+                        terms["valid"].float(),
+                        coverage_levels=coverage_levels,
                         pit_bins=10,
                         quantile_iterations=60,
                     )
@@ -325,7 +431,7 @@ def main() -> None:
                         target_mask,
                         scale,
                         rho=shared_noise_rho,
-                        coverage_levels=(0.5, 0.9),
+                        coverage_levels=coverage_levels,
                         pit_bins=10,
                         quantile_iterations=60,
                     )
@@ -336,7 +442,7 @@ def main() -> None:
                         component_logvars,
                         target_mask,
                         scale,
-                        coverage_levels=(0.5, 0.9),
+                        coverage_levels=coverage_levels,
                         pit_bins=10,
                         quantile_iterations=60,
                     )
@@ -387,6 +493,7 @@ def main() -> None:
                     else "local_gaussian"
                 ),
                 "shared_noise_rho": shared_noise_rho,
+                "correlation_length": correlation_length,
             }
             for key, value in accum["sums"].items():
                 row[key] = value / float(accum["n_windows"])

@@ -103,7 +103,7 @@ def main() -> None:
         }
     )
     excluded = {"event_id", "n_windows", "window_ids", "model_type",
-                "shared_noise_rho"}
+                "shared_noise_rho", "correlation_length"}
     if args.metrics:
         metrics = list(args.metrics)
     else:

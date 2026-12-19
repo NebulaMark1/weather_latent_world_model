@@ -17,6 +17,7 @@ METADATA_KEYS = {
     "window_ids",
     "model_type",
     "shared_noise_rho",
+    "correlation_length",
     "sampling",
 }
 

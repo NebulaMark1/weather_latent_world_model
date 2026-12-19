@@ -83,7 +83,14 @@ def main() -> None:
     second = _read(Path(args.second))
     _validate_event_groups(first, second)
     common = sorted(first)
-    excluded = {"event_id", "n_windows", "window_ids"}
+    excluded = {
+        "event_id",
+        "n_windows",
+        "window_ids",
+        "model_type",
+        "shared_noise_rho",
+        "correlation_length",
+    }
     if args.metrics:
         metrics = list(args.metrics)
     else:

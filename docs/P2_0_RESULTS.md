@@ -90,6 +90,8 @@ event metrics 与 signed projections 两次评价。calibration 中 8 个 rho �
 [p2_target_model_summary.csv](data/p2_target_model_summary.csv)；
 全部 pairwise bootstrap（405 行、5000 次）：
 [p2_target_pairwise_bootstrap.csv](data/p2_target_pairwise_bootstrap.csv)。
+汇总文件同时记录 `n_events_total=146` 与 `n_events_target_valid=142`；
+所有指标汇总和 bootstrap 使用 142 个 target-valid 事件。
 
 ### 4.1 主要指标（target-valid 142 events）
 
@@ -125,8 +127,10 @@ event metrics 与 signed projections 两次评价。calibration 中 8 个 rho �
 2. 相对 C-no-loading regional baseline，shared noise 显著改善 analytic CRPS
    和 coverage，但 pixel MSE/MAE/mixture NLL 完全相同（符合 pixel marginal
    Gaussian 保持不变的预期）；ensemble CRPS 的差值 CI 跨 0。
-3. 相对 A2 shared rho=0.5，C shared 的 pixel 和 signed composite 更低，
-   但 A2 rho=0.5 的 r64/r128 coverage 更高、root ratio 也更接近 1。
+3. 相对 A2 shared rho=0.5，C shared 的 pixel 和 signed composite 更低。
+   coverage90 应以接近 0.9 为目标：C shared r64 coverage 为 0.9346，
+   A2 rho=0.5 为 0.9632；C shared 更接近 0.9。root ratio 也是 C shared
+   更接近 1（r128：1.0375 vs 1.3169），而不是 A2 rho=0.5 更接近 1。
 4. C shared 的 `G = signed MAE - signed CRPS` 为 0.003067，高于所有对照；
    这表示相对确定性均值预测的概率分数收益更高，不能被解释为协方差的
    因果贡献。

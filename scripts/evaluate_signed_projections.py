@@ -17,6 +17,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
+from sevir_hwlm.evaluation.spatial_correlation import (  # noqa: E402
+    FiniteGaussianField,
+)
+from sevir_hwlm.evaluation.spatial_projection import (  # noqa: E402
+    projection_variance_terms,
+)
 from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     regional_analytic_from_moments,
 )
@@ -49,6 +55,18 @@ def main() -> None:
         default=list(PROJECTIONS),
     )
     parser.add_argument("--shared-noise-rho", type=float, default=0.0)
+    parser.add_argument(
+        "--correlation-length",
+        type=float,
+        default=None,
+        help="finite Gaussian correlation length in output pixels",
+    )
+    parser.add_argument(
+        "--coverage-levels",
+        nargs="+",
+        type=float,
+        default=[0.5, 0.9],
+    )
     parser.add_argument("--center-fraction", type=float, default=0.5)
     parser.add_argument("--no-sample-global", action="store_true")
     parser.add_argument("--no-sample-local", action="store_true")
@@ -79,6 +97,22 @@ def main() -> None:
         raise SystemExit(
             "--shared-noise-rho requires a local/hierarchical or A2 model"
         )
+    correlation_length = (
+        float(args.correlation_length)
+        if args.correlation_length is not None
+        else None
+    )
+    if correlation_length is not None:
+        if correlation_length <= 0:
+            raise SystemExit("--correlation-length must be positive")
+        if use_a2 or not local_gaussian:
+            raise SystemExit(
+                "--correlation-length requires a local/hierarchical model"
+            )
+        if rho <= 0:
+            raise SystemExit(
+                "--correlation-length requires --shared-noise-rho > 0"
+            )
     if not 0.0 < args.center_fraction <= 1.0:
         raise SystemExit("--center-fraction must be in (0,1]")
 
@@ -89,6 +123,18 @@ def main() -> None:
     torch.manual_seed(int(args.seed))
     if device.type == "cuda":
         torch.cuda.manual_seed_all(int(args.seed))
+    finite_field = (
+        FiniteGaussianField(
+            int(cfg["data"].get("vil_height", 384)),
+            int(cfg["data"].get("vil_width", 384)),
+            correlation_length,
+            device=device,
+            dtype=torch.float32,
+        )
+        if correlation_length is not None
+        else None
+    )
+    coverage_levels = tuple(float(level) for level in args.coverage_levels)
     dataset = create_dataset(
         cfg,
         args.split,
@@ -183,28 +229,59 @@ def main() -> None:
             window_metrics: dict[str, float] = {}
             for scale in scales:
                 for projection in projections:
-                    target_proj, comp_proj, comp_var, valid = (
-                        projection_moments(
-                            target,
+                    if (
+                        finite_field is not None
+                        and local_gaussian
+                        and rho > 0
+                    ):
+                        target_proj, comp_proj, _, _ = (
+                            projection_moments(
+                                target,
+                                target_mask,
+                                component_means_tensor,
+                                component_logvars_tensor,
+                                scale,
+                                projection,
+                                rho=0.0,
+                                center_fraction=float(args.center_fraction),
+                            )
+                        )
+                        terms = projection_variance_terms(
                             target_mask,
-                            component_means_tensor,
                             component_logvars_tensor,
                             scale,
                             projection,
-                            rho=(
-                                rho
-                                if (use_a2 or local_gaussian) and rho > 0
-                                else None
-                            ),
                             center_fraction=float(args.center_fraction),
+                            finite_fields=[finite_field],
                         )
-                    )
+                        comp_var = (
+                            (1.0 - rho) * terms["v0"]
+                            + rho * terms["v1_finite"][0]
+                        )
+                        valid = terms["valid"].float()
+                    else:
+                        target_proj, comp_proj, comp_var, valid = (
+                            projection_moments(
+                                target,
+                                target_mask,
+                                component_means_tensor,
+                                component_logvars_tensor,
+                                scale,
+                                projection,
+                                rho=(
+                                    rho
+                                    if (use_a2 or local_gaussian) and rho > 0
+                                    else None
+                                ),
+                                center_fraction=float(args.center_fraction),
+                            )
+                        )
                     stats = regional_analytic_from_moments(
                         target_proj,
                         comp_proj,
                         comp_var,
                         valid,
-                        coverage_levels=(0.5, 0.9),
+                        coverage_levels=coverage_levels,
                         pit_bins=10,
                         quantile_iterations=60,
                     )
@@ -219,26 +296,27 @@ def main() -> None:
                             sum(stats["analytic_crps"])
                             / n_stats_regions
                         )
-                        window_metrics[f"{prefix}_analytic_coverage_0.5"] = (
-                            sum(stats["analytic_coverage_0.5"])
-                            / n_stats_regions
-                        )
-                        window_metrics[f"{prefix}_analytic_coverage_0.9"] = (
-                            sum(stats["analytic_coverage_0.9"])
-                            / n_stats_regions
-                        )
-                        window_metrics[
-                            f"{prefix}_analytic_interval_width_0.5"
-                        ] = (
-                            sum(stats["analytic_interval_width_0.5"])
-                            / n_stats_regions
-                        )
-                        window_metrics[
-                            f"{prefix}_analytic_interval_width_0.9"
-                        ] = (
-                            sum(stats["analytic_interval_width_0.9"])
-                            / n_stats_regions
-                        )
+                        for level in coverage_levels:
+                            window_metrics[
+                                f"{prefix}_analytic_coverage_{level:g}"
+                            ] = (
+                                sum(
+                                    stats[
+                                        f"analytic_coverage_{level:g}"
+                                    ]
+                                )
+                                / n_stats_regions
+                            )
+                            window_metrics[
+                                f"{prefix}_analytic_interval_width_{level:g}"
+                            ] = (
+                                sum(
+                                    stats[
+                                        f"analytic_interval_width_{level:g}"
+                                    ]
+                                )
+                                / n_stats_regions
+                            )
                         window_metrics[
                             f"{prefix}_analytic_predictive_variance"
                         ] = (
@@ -360,6 +438,7 @@ def main() -> None:
             else "local_gaussian"
         ),
         "shared_noise_rho": rho,
+        "correlation_length": correlation_length,
         "sampling": model_kwargs,
         "scales": scales,
         "projections": {
@@ -388,6 +467,7 @@ def main() -> None:
                     "window_ids": accum["window_ids"],
                     "model_type": record["model_type"],
                     "shared_noise_rho": rho,
+                    "correlation_length": correlation_length,
                 }
                 for key, value in accum["sums"].items():
                     row[key] = value / float(accum["n_windows"])

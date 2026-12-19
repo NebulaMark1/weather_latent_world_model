@@ -21,7 +21,8 @@ EVENT_METRICS = (
     "crps_ensemble",
     *(f"analytic_crps_r{scale}" for scale in (8, 16, 32, 64, 128)),
     *(
-        f"analytic_coverage_0.9_r{scale}"
+        f"analytic_coverage_{level:g}_r{scale}"
+        for level in (0.5, 0.8, 0.9, 0.95)
         for scale in (8, 16, 32, 64, 128)
     ),
     *(
@@ -38,6 +39,8 @@ SIGNED_METRICS = (
     "signed_composite_analytic_mae",
     "signed_composite_g",
 )
+REGIONAL_COMPOSITE_SCALES = (8, 32, 64)
+REGIONAL_COMPOSITE_KEY = "regional_crps_composite"
 
 
 def _finite_values(rows: dict[str, dict], metric: str) -> np.ndarray:
@@ -89,6 +92,28 @@ def _paired_values(
         np.asarray(first_values, dtype=float),
         np.asarray(second_values, dtype=float),
     )
+
+
+def _regional_composite_values(
+    rows: dict[str, dict],
+) -> np.ndarray:
+    values = []
+    for event_id in sorted(rows):
+        scale_values = []
+        for scale in REGIONAL_COMPOSITE_SCALES:
+            value = rows[event_id].get(f"analytic_crps_r{scale}")
+            if value is not None:
+                scale_values.append(value)
+        if len(scale_values) != len(REGIONAL_COMPOSITE_SCALES):
+            continue
+        if all(
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value))
+            for value in scale_values
+        ):
+            values.append(float(sum(scale_values) / len(scale_values)))
+    return np.asarray(values, dtype=float)
 
 
 def _bootstrap_mean(
@@ -171,14 +196,19 @@ def main() -> None:
         events = data["events"]
         summary = {
             "model": label,
-            "n_events": len(events),
+            "n_events_total": len(events),
+            "n_events_target_valid": sum(
+                1
+                for row in events.values()
+                if not bool(row.get("target_completely_missing", False))
+            ),
         }
         for metric in EVENT_METRICS:
             values = _finite_values(events, metric)
             summary[metric] = (
                 float(values.mean()) if len(values) else None
             )
-        for scale in (64, 128):
+        for scale in (8, 16, 32, 64, 128):
             summary[f"root_mean_predictive_variance_over_mean_mse_r{scale}"] = (
                 _root_ratio(events, scale)
             )
@@ -194,6 +224,15 @@ def main() -> None:
             )
             summary[f"{metric}_ci95_low"] = low
             summary[f"{metric}_ci95_high"] = high
+        composite_values = _regional_composite_values(events)
+        summary[REGIONAL_COMPOSITE_KEY] = (
+            float(composite_values.mean())
+            if len(composite_values)
+            else None
+        )
+        summary[f"{REGIONAL_COMPOSITE_KEY}_n_valid"] = int(
+            len(composite_values)
+        )
         summary_rows.append(summary)
     pd.DataFrame(summary_rows).to_csv(
         out_dir / "p2_model_summary.csv", index=False
@@ -221,9 +260,33 @@ def main() -> None:
                     "first": first,
                     "second": second,
                     "metric": metric,
-                    "n_events": n,
+                    "n_events_total": len(baseline_ids),
+                    "n_events_target_valid": n,
                     "mean_first": float(a.mean()),
                     "mean_second": float(b.mean()),
+                    "mean_delta_first_minus_second": float(delta.mean()),
+                    "ci95_low": float(np.percentile(means, 2.5)),
+                    "ci95_high": float(np.percentile(means, 97.5)),
+                }
+            )
+        a_values = _regional_composite_values(models[first]["events"])
+        b_values = _regional_composite_values(models[second]["events"])
+        if len(a_values) and len(b_values) == len(a_values):
+            delta = a_values - b_values
+            n = len(delta)
+            rng = np.random.default_rng(args.seed)
+            indices = rng.integers(0, n, size=(args.n_bootstrap, n))
+            means = delta[indices].mean(axis=1)
+            pairwise_rows.append(
+                {
+                    "source": "event_metrics",
+                    "first": first,
+                    "second": second,
+                    "metric": REGIONAL_COMPOSITE_KEY,
+                    "n_events_total": len(baseline_ids),
+                    "n_events_target_valid": n,
+                    "mean_first": float(a_values.mean()),
+                    "mean_second": float(b_values.mean()),
                     "mean_delta_first_minus_second": float(delta.mean()),
                     "ci95_low": float(np.percentile(means, 2.5)),
                     "ci95_high": float(np.percentile(means, 97.5)),
@@ -248,7 +311,8 @@ def main() -> None:
                     "first": first,
                     "second": second,
                     "metric": metric,
-                    "n_events": n,
+                    "n_events_total": len(baseline_ids),
+                    "n_events_target_valid": n,
                     "mean_first": float(a.mean()),
                     "mean_second": float(b.mean()),
                     "mean_delta_first_minus_second": float(delta.mean()),

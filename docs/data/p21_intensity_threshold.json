@@ -1,0 +1,11 @@
+{
+  "definition": "mean normalized VIL over valid pixels of the final observable input frame (frame 13)",
+  "manifest_csv": "outputs/p2-diagnostics/calibration/calibration_windows_one_per_event_valid.csv",
+  "n_windows": 71,
+  "median_threshold": 0.07644784450531006,
+  "quantiles": {
+    "q25": 0.03190378099679947,
+    "q50": 0.07644784450531006,
+    "q75": 0.12772509455680847
+  }
+}

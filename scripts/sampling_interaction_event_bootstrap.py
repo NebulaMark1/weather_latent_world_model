@@ -43,6 +43,7 @@ def main() -> None:
         "window_ids",
         "model_type",
         "shared_noise_rho",
+        "correlation_length",
         "target_completely_missing",
         "future_valid_pixels_total",
         "future_vil_missing_fraction",
