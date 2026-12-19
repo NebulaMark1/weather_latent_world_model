@@ -1,0 +1,2 @@
+metric,n_events,mean_c_original,mean_c_region,mean_noload_original,mean_noload_region,mean_c_delta,mean_noload_delta,mean_interaction,ci95_low,ci95_high,n_bootstrap,seed
+signed_composite_analytic_crps,142,0.018994136989666562,0.018829742190026165,0.019127139522137213,0.017034065321956834,-0.00016439479964039562,-0.0020930742001803787,0.0019286794005399831,0.001541774873521158,0.0022639875498527725,5000,0

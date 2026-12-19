@@ -1,13 +1,28 @@
 # P1 最终分析结果
 
 日期：2026-12-19 晚  
-状态：1344/1367/1368/1369/1370 已完成；**1378 仍排队**，因此 C-no-loading
-regional 的独立结果和 architecture interaction 尚不能最终定稿。
+状态：1344/1367/1368/1369/1370/1378 均已完成；本文件是当前 final analysis
+快照。
 
 所有独立结果均基于 `independent_eval_windows_one_per_event.csv` 的 146 个
 事件。4 个未来目标完全缺失的事件统一记为缺失，所有定量指标的有效事件数
 为 **142**。所有数值均为事件等权平均；bootstrap 为 5000 次 paired event
 bootstrap。
+
+## 0. C 独立 event metrics（1378 已补齐）
+
+| 模型 | MSE | mixture NLL | ensemble CRPS | r64 analytic CRPS | r128 analytic CRPS | r64 coverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C original | 0.009229 | -2.0828 | 0.039835 | 0.026603 | 0.022470 | 0.1289 |
+| C+regional | 0.008722 | -2.1322 | 0.039423 | 0.022733 | 0.017537 | 0.2178 |
+| C-no-loading original | 0.008847 | -2.1791 | 0.038340 | 0.025058 | 0.019921 | 0.0831 |
+| C-no-loading regional | 0.007809 | -2.9178 | 0.033162 | 0.018621 | 0.013821 | 0.2103 |
+| C original global_mean_only | 0.009235 | -2.0610 | 0.039849 | 0.026929 | 0.022862 | 0.1061 |
+| C+regional global_mean_only | 0.008726 | -2.0978 | 0.039450 | 0.023837 | 0.018740 | 0.1292 |
+
+C-no-loading regional 的 NLL、MSE、ensemble CRPS 和区域 CRPS 都是当前 C 组
+最好的；其 coverage 与 C+regional 接近。该结果来自 best epoch=16 的
+checkpoint，独立 event metrics 和 signed projections 已在 1378 完成。
 
 ## 1. Global sampling interaction bootstrap
 
@@ -64,46 +79,50 @@ interaction_sampling =
 | C original | 0.018994 | [0.017643, 0.020442] |
 | C+regional | 0.018830 | [0.017390, 0.020276] |
 | C-no-loading original | 0.019127 | [0.017714, 0.020537] |
-| A2 rho=0 | 0.018465 | [0.017013, 0.020008] |
-| A2 rho=0.25 | 0.017493 | [0.016056, 0.018936] |
-| A2 rho=0.5 | 0.017334 | [0.015929, 0.018785] |
+| C-no-loading regional | 0.017034 | [0.015645, 0.018501] |
+| A2 rho=0 | 0.018465 | [0.017001, 0.019944] |
+| A2 rho=0.25 | 0.017493 | [0.016073, 0.018959] |
+| A2 rho=0.5 | 0.017334 | [0.015927, 0.018778] |
 
 ### 2.2 指定配对差值（first - second）
 
 | pair | delta | 95% CI |
 | --- | ---: | --- |
-| C+regional - A2 rho=0.5 | +0.0014956 | [0.0012941, 0.0017345] |
-| C+regional - A2 rho=0.25 | +0.0013371 | [0.0011364, 0.0015743] |
-| C original - A2 rho=0.5 | +0.0016600 | [0.0014247, 0.0019009] |
-| C-no-loading original - A2 rho=0.5 | +0.0017930 | [0.0015872, 0.0019958] |
-| C original - C+regional | +0.0001644 | [-0.0000194, 0.0003430] |
+| C+regional - A2 rho=0.5 | +0.0014956 | [0.0012858, 0.0017359] |
+| C+regional - A2 rho=0.25 | +0.0013371 | [0.0011376, 0.0015709] |
+| C original - A2 rho=0.5 | +0.0016600 | [0.0014393, 0.0019064] |
+| C-no-loading original - A2 rho=0.5 | +0.0017930 | [0.0015826, 0.0020000] |
+| C-no-loading regional - A2 rho=0.5 | -0.0003000 | [-0.0004732, -0.0001024] |
+| C original - C+regional | +0.0001644 | [-0.0000214, 0.0003433] |
+| C+regional - C-no-loading regional | +0.0017957 | [0.0015319, 0.0020349] |
 
-结论：A2 的 signed composite 明显低于所有已完成的 C 变体；C+regional 相对
-C original 的 mean directional composite 有小幅改善，但 CI 跨 0。
-1378 完成后再补 C-no-loading regional vs A2 rho=0.5。
+结论：A2 rho=0.5 的 signed composite 明显低于 C original、C+regional、
+C-no-loading original；但 C-no-loading regional 比 A2 rho=0.5 更低，
+差值 CI 不跨 0。C+regional 相对 C original 的 mean directional composite
+有小幅改善，但 CI 跨 0；C-no-loading regional 比 C+regional 更好。
 
 ### 2.3 三个方向、五个尺度的完整 signed analytic CRPS
 
 完整明细文件：
 [p1_cross_model_signed_crps_means.csv](data/p1_cross_model_signed_crps_means.csv)。
 
-| direction | scale | C orig | C+reg | C-no-load orig | A2 0 | A2 .25 | A2 .5 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| left_minus_right | 8 | 0.016233 | 0.016989 | 0.015817 | 0.015440 | 0.015576 | 0.015800 |
-| top_minus_bottom | 8 | 0.017171 | 0.016946 | 0.016320 | 0.015340 | 0.015460 | 0.015670 |
-| center_minus_surround | 8 | 0.009355 | 0.009274 | 0.008921 | 0.007880 | 0.007730 | 0.007620 |
-| left_minus_right | 16 | 0.021702 | 0.022162 | 0.021675 | 0.021360 | 0.021210 | 0.021260 |
-| top_minus_bottom | 16 | 0.021532 | 0.021294 | 0.021426 | 0.020350 | 0.020230 | 0.020300 |
-| center_minus_surround | 16 | 0.013117 | 0.013323 | 0.012499 | 0.011800 | 0.011940 | 0.012150 |
-| left_minus_right | 32 | 0.024450 | 0.024650 | 0.025130 | 0.024780 | 0.023590 | 0.023220 |
-| top_minus_bottom | 32 | 0.023722 | 0.023121 | 0.024128 | 0.023010 | 0.022010 | 0.021710 |
-| center_minus_surround | 32 | 0.016552 | 0.016544 | 0.016488 | 0.015890 | 0.015750 | 0.015770 |
-| left_minus_right | 64 | 0.023667 | 0.023651 | 0.024601 | 0.024340 | 0.021990 | 0.021461 |
-| top_minus_bottom | 64 | 0.022908 | 0.021943 | 0.022876 | 0.022350 | 0.020410 | 0.019933 |
-| center_minus_surround | 64 | 0.017840 | 0.017550 | 0.018267 | 0.017770 | 0.016840 | 0.016557 |
-| left_minus_right | 128 | 0.020494 | 0.020201 | 0.021837 | 0.020900 | 0.018070 | 0.017693 |
-| top_minus_bottom | 128 | 0.019664 | 0.018193 | 0.019821 | 0.018820 | 0.016400 | 0.016048 |
-| center_minus_surround | 128 | 0.016506 | 0.016620 | 0.017076 | 0.016940 | 0.015180 | 0.014816 |
+| direction | scale | C orig | C+reg | C-no-load orig | C-no-load reg | A2 0 | A2 .25 | A2 .5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| left_minus_right | 8 | 0.016233 | 0.016989 | 0.015817 | 0.015139 | 0.015440 | 0.015576 | 0.015800 |
+| top_minus_bottom | 8 | 0.017171 | 0.016946 | 0.016320 | 0.015002 | 0.015340 | 0.015460 | 0.015670 |
+| center_minus_surround | 8 | 0.009355 | 0.009274 | 0.008921 | 0.007779 | 0.007880 | 0.007730 | 0.007620 |
+| left_minus_right | 16 | 0.021702 | 0.022162 | 0.021675 | 0.020482 | 0.021360 | 0.021210 | 0.021260 |
+| top_minus_bottom | 16 | 0.021532 | 0.021294 | 0.021426 | 0.019438 | 0.020350 | 0.020230 | 0.020300 |
+| center_minus_surround | 16 | 0.013117 | 0.013323 | 0.012499 | 0.011566 | 0.011800 | 0.011940 | 0.012150 |
+| left_minus_right | 32 | 0.024450 | 0.024650 | 0.025130 | 0.022864 | 0.024780 | 0.023590 | 0.023220 |
+| top_minus_bottom | 32 | 0.023722 | 0.023121 | 0.024128 | 0.021101 | 0.023010 | 0.022010 | 0.021710 |
+| center_minus_surround | 32 | 0.016552 | 0.016544 | 0.016488 | 0.015139 | 0.015890 | 0.015750 | 0.015770 |
+| left_minus_right | 64 | 0.023667 | 0.023651 | 0.024601 | 0.021776 | 0.024340 | 0.021990 | 0.021461 |
+| top_minus_bottom | 64 | 0.022908 | 0.021943 | 0.022876 | 0.019677 | 0.022350 | 0.020410 | 0.019933 |
+| center_minus_surround | 64 | 0.017840 | 0.017550 | 0.018267 | 0.016157 | 0.017770 | 0.016840 | 0.016557 |
+| left_minus_right | 128 | 0.020494 | 0.020201 | 0.021837 | 0.018229 | 0.020900 | 0.018070 | 0.017693 |
+| top_minus_bottom | 128 | 0.019664 | 0.018193 | 0.019821 | 0.016274 | 0.018820 | 0.016400 | 0.016048 |
+| center_minus_surround | 128 | 0.016506 | 0.016620 | 0.017076 | 0.014900 | 0.016940 | 0.015180 | 0.014816 |
 
 所有配对（包含每个方向/尺度的 CRPS）的差值及 95% CI 在
 [p1_cross_model_signed_pairwise.csv](data/p1_cross_model_signed_pairwise.csv)。
@@ -112,7 +131,7 @@ C original 的 mean directional composite 有小幅改善，但 CI 跨 0。
 
 完整表：
 [p1_signed_mean_uncertainty.csv](data/p1_signed_mean_uncertainty.csv)
-（120 行；8 个模型/条件 × 3 方向 × 5 尺度）。
+（135 行；9 个模型/条件 × 3 方向 × 5 尺度）。
 
 下表给出 r64/r128 的 C original、C+regional、A2 rho=0.5；单位为 VIL
 （0–1）空间投影：
@@ -181,18 +200,55 @@ root-of-mean ratio 0.931，说明不能只用算术平均判断过离散。
   每次 AMP skipped optimizer step，因此 global_step 是当前可得的最佳步数
   记录，不能替代严格的有效更新计数；
 - C-no-loading regional 训练到 epoch 20，best epoch 16，是 C 系列中唯一跑到
-  完整预算的 regional 训练；其独立评价仍在 job 1378。
+  完整预算的 regional 训练；其独立评价已在 job 1378 完成。
 
-## 6. 待 1378 完成后补齐
+## 6. Architecture interaction bootstrap
 
-1. C-no-loading regional 独立 event metrics 与 signed projections；
-2. C-no-loading regional vs A2 rho=0.5 的 signed composite 与 CRPS 比较；
-3. Architecture interaction：
+定义（与 sampling interaction 独立）：
 
 ```text
-(C_region - C_original) - (Noload_region - Noload_original)
+interaction_architecture =
+  (C_region - C_original) - (Noload_region - Noload_original)
 ```
 
-并与上面的 **global sampling interaction** 分开报告；
-4. 将 1378 对应的 target-valid 修正、审计和最终表格写回本文件及
-   `P1_STATUS_20261219.md`。
+事件指标完整表：
+[p1_architecture_interaction_event_metrics.csv](data/p1_architecture_interaction_event_metrics.csv)；
+signed composite：
+[p1_architecture_interaction_signed_composite.csv](data/p1_architecture_interaction_signed_composite.csv)。
+
+| metric | C regional effect | no-load regional effect | architecture interaction | 95% CI |
+| --- | ---: | ---: | ---: | --- |
+| mixture_nll | -0.049407 | -0.73862 | **0.68921** | [0.054452, 1.6119] |
+| mse | -0.00050771 | -0.0010382 | 0.00053047 | [-0.00045966, 0.0013596] |
+| crps_ensemble | -0.00041193 | -0.005178 | **0.0047661** | [0.0028958, 0.0064021] |
+| analytic_crps_r8 | -0.0015006 | -0.0072727 | **0.0057721** | [0.0034397, 0.0076848] |
+| analytic_crps_r32 | -0.0029859 | -0.0068900 | **0.0039041** | [0.0015202, 0.0059477] |
+| analytic_crps_r64 | -0.0038693 | -0.0064368 | 0.0025674 | [-0.0000433, 0.0047351] |
+| analytic_crps_r128 | -0.0049332 | -0.0060992 | 0.0011661 | [-0.0017577, 0.0037512] |
+| analytic_coverage_0.9_r64 | +0.088877 | +0.12722 | -0.038341 | [-0.053789, -0.022717] |
+| analytic_predictive_variance_r64 | +3.99e-5 | +1.52e-5 | **+2.47e-5** | [2.08e-5, 2.86e-5] |
+| signed_composite_analytic_crps | -0.00016439 | -0.0020931 | **0.0019287** | [0.0015418, 0.0022640] |
+
+解释注意：对于越低越好的指标，正值表示 regional supervision 在
+C-no-loading 架构中带来更大的改善（architecture interaction）。它与
+sampling interaction 的符号解释不同：后者表示 regional supervision 改变
+global sampling 本身的价值。
+
+主要结论：
+
+1. global sampling interaction 显著：regional supervision 使 normal global
+   sampling 对 NLL、区域 CRPS、coverage 和 predictive variance 的价值更大；
+   逐像素 MSE/ensemble CRPS 尚不显著。
+2. architecture interaction 也显著：regional supervision 对 C-no-loading
+   的改善大于对带 global loading 的 C；这解释了 C-no-loading regional 的
+   独立结果为何明显更好。
+3. C-no-loading regional 是当前 C 组中 event metrics 最好的，signed
+   composite 为 0.017034，略优于 A2 rho=0.5 的 0.017334（paired delta
+   -0.000300，95% CI [-0.000473, -0.000102]）。
+4. A2 shared-noise 仍显著改善区域 coverage 和 signed composite，但大尺度
+   spread-skill 过高；A2 rho=0.5 的 r128 root-of-mean ratio 为 1.317，
+   不能只看 raw coverage。
+5. `MAE - analytic CRPS` 在所有模型/方向/尺度上为正；C+regional 的部分 MAE
+   并未改善而 CRPS 改善，说明不能把区域分数收益全部归因于预测均值。
+6. 所有训练和评估任务已完成；`lambda_region` 未调整，没有启动 B、
+   finite-mixture 或其他新架构训练。

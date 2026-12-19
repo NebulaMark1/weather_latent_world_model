@@ -2,8 +2,8 @@
 
 1343/1356 已完成；1344 也已完成。本文件记录 evaluation/diagnostic 修复、
 评价协议和稳定性发现。旧 128-window 结果仍保留为探索性结果。1344 完成后的
-独立事件结果和任务定义见 `P1_STATUS_20261219.md`；C-no-loading regional 的
-独立评估（job 1378）仍在排队。
+独立事件结果和任务定义见 `P1_STATUS_20261219.md`，最终交互和跨模型结果见
+`P1_FINAL_RESULTS.md`；C-no-loading regional 的独立评估（job 1378）已完成。
 
 ## 1. Shared-noise 解析概率评价
 
@@ -320,7 +320,7 @@ window 直接读取 VIL 原始 HDF5，结果：
 original 的已存在 event 文件已生成 `*_valid.jsonl`，审计显示每个指标有效
 事件数为 142、缺失 4。
 
-## 6. Pending evaluation plan
+## 6. Completed evaluation plan
 
 1. balanced calibration events 的 A2 rho 网格已完成；预注册标准选定 rho=0.5，
    0.25 作为敏感性对照；
@@ -330,8 +330,8 @@ original 的已存在 event 文件已生成 `*_valid.jsonl`，审计显示每个
    signed projections（job 1368）、以及 C original/regional 的
    global_mean_only 均已完成；
 4. 16-event、Trainer-equivalent lambda gradient audit（job 1369）已完成；
-5. C-no-loading regional 训练已完成；其独立 event metrics/signed projections
-   （job 1378）仍在排队；
-6. 四个 C/no-loading 组的 interaction bootstrap，以及 signed projection 的
-   paired event bootstrap；
-7. 更新 P1_RESULTS.md / P1_DIAGNOSTICS.md。
+5. C-no-loading regional 训练及独立 event metrics/signed projections
+   （job 1378）已完成；
+6. 四个 C/no-loading 组的 architecture interaction、global sampling
+   interaction，以及 signed projection 的 paired event bootstrap 已完成；
+7. 结果已汇总到 `P1_FINAL_RESULTS.md`。
