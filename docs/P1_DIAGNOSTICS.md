@@ -112,6 +112,22 @@ rho 选择）：
 新的 balanced calibration 结果将用于独立事件主评价，0.25 仍保留为敏感性
 对照。
 
+**Balanced calibration 结果**（修正后，0/12/24 均衡；72 events）：
+
+| rho | mean analytic CRPS | r=64 CRPS | r=64 coverage 0.9 | r=64 spread-skill |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0 | 0.028119 | 0.022472 | 0.0642 | 0.0295 |
+| 0.001 | 0.027805 | 0.021961 | 0.1265 | 0.0528 |
+| 0.01 | 0.026591 | 0.020440 | 0.3315 | 0.1415 |
+| 0.05 | 0.024639 | 0.018568 | 0.6359 | 0.3108 |
+| 0.10 | 0.023616 | 0.017813 | 0.7854 | 0.4386 |
+| 0.25 | 0.022551 | **0.017383** | 0.9163 | 0.6925 |
+| 0.50 | **0.022433** | 0.017934 | 0.9637 | 0.9790 |
+
+Balanced calibration 再次按预注册平均 CRPS 选到 **rho=0.5**；0.25 的 r=64
+CRPS 仍更低，coverage 更接近 nominal。最终独立评价以 rho=0.5 为主，rho=0.25
+为敏感性对照；没有任何 independent 结果参与 rho 选择。
+
 ## 3. Signed spatial projection
 
 实现：`sevir_hwlm/metrics/projections.py`、`scripts/evaluate_signed_projections.py`。
@@ -230,16 +246,20 @@ interaction = (C_region - C_original) - (Noload_region - Noload_original)
 对每个指标做 5000 次 paired event bootstrap，输出 interaction mean 和 95% CI。
 需要等 C-no-loading regional 完成，并对四个模型在同一个独立事件 manifest 上
 生成 event metrics 后运行。
+计算前会验证四份文件的 event_id 集合和各 event 的 window_ids 完全一致；
+不一致直接报错，不会静默取交集。Signed projection 的逐事件 JSONL 使用同一
+验证协议。
 
 ## 6. Pending evaluation plan
 
-1. 用 balanced calibration events 重跑 A2 rho 网格（job 1366，运行中）；
-2. 在 independent events（one window/event）上固定最终 rho，运行 A2/A2-shared
-   的 main/event metrics/signed projections（待新 rho）；
-3. C original/regional/no-loading original 的 event metrics 与 signed
-   projections，以及 C original/regional 的 global_mean_only（job 1367/1368，
-   已排队）；
-4. 16-event、Trainer-equivalent lambda gradient audit（job 1369，已排队）；
+1. balanced calibration events 的 A2 rho 网格已完成；预注册标准选定 rho=0.5，
+   0.25 作为敏感性对照；
+2. 在 independent events（one window/event）上运行 A2 rho=0/0.25/0.5 的
+   main/event metrics/signed projections（job 1370，已排队）；
+3. C original/regional/no-loading original 的 event metrics（job 1367，运行中）
+   与 signed projections（job 1368，排队），以及 C original/regional 的
+   global_mean_only；
+4. 16-event、Trainer-equivalent lambda gradient audit（job 1369，排队）；
 5. C-no-loading regional 完成后补齐它的 event metrics/signed projections；
 6. 四个 C/no-loading 组的 interaction bootstrap，以及 signed projection 的
    paired event bootstrap；

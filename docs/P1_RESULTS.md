@@ -78,8 +78,8 @@ A2 增加了逐像素条件不确定性，但没有 global/local latent 空间�
   `regional_shared_noise_variance` 已实现；修正后的 128-window rho 网格已完成
   （见 4.1）；旧 fixed-last-window calibration 上按平均 analytic CRPS
   会选到 rho=0.5，但与 0.25 接近并列。该旧结果只作固定末窗口对照；
-  修正后的 balanced one-per-event calibration 正在重跑，独立事件
-  主评价和 0.25 敏感性对照待完成。
+  修正后的 balanced one-per-event calibration 也选择 rho=0.5；独立事件
+  主评价、event metrics、signed projections 和 0.25 敏感性对照正在排队。
 - B、finite-mixture、A2+regional 以及 P1.5 的独立评价尚未完成。
 
 ### 4.1 P1.6 shared-noise 修正结果（A2，128 windows）
