@@ -286,6 +286,16 @@ interaction = (C_region - C_original) - (Noload_region - Noload_original)
 `scripts/audit_evaluation_outputs.py` 会对照独立 manifest 检查 event/window
 集合完全匹配、事件数（146）以及每个指标的有效事件数和缺失原因。
 
+第一个正式独立结果（C original event metrics）已通过上述审计：
+
+- 146/146 events、146/146 windows 与 independent manifest 完全一致；
+- `n_windows == len(window_ids)` 全部通过；
+- 4 个事件（S805989、S813578、S822718、S837764）的 mixture NLL /
+  ensemble CRPS 为非有限值，且 analytic 区域指标缺失；其余 142 个事件有效；
+- 这些事件仍输出 MSE 等可用字段，逐指标的有效/缺失计数和缺失示例已写入
+  `c_original.audit.csv`；bootstrap 前会按指标报告有效事件数，不会静默把它
+  当成 146 个有效事件。
+
 ## 6. Pending evaluation plan
 
 1. balanced calibration events 的 A2 rho 网格已完成；预注册标准选定 rho=0.5，
