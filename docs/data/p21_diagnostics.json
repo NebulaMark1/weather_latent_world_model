@@ -1,0 +1,47 @@
+{
+  "intensity_threshold_json": "outputs/p21-diagnostics/calibration/intensity_threshold.json",
+  "intensity_threshold": 0.07644784450531006,
+  "lead_groups": [
+    [
+      0,
+      4
+    ],
+    [
+      4,
+      8
+    ],
+    [
+      8,
+      12
+    ]
+  ],
+  "configs": [
+    {
+      "label": "baseline",
+      "rho": 0.0,
+      "correlation_length": null
+    },
+    {
+      "label": "global_rho0.25",
+      "rho": 0.25,
+      "correlation_length": null
+    },
+    {
+      "label": "global_best_rho0.3",
+      "rho": 0.3,
+      "correlation_length": null
+    },
+    {
+      "label": "finite_l16_rho0.5",
+      "rho": 0.5,
+      "correlation_length": 16.0
+    }
+  ],
+  "scales": [
+    8,
+    16,
+    32,
+    64,
+    128
+  ]
+}

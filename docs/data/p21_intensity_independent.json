@@ -1,0 +1,11 @@
+{
+  "definition": "mean normalized VIL over valid pixels of the final observable input frame (frame 13)",
+  "manifest_csv": "outputs/p21-diagnostics/independent/independent_windows_target_valid.csv",
+  "n_windows": 142,
+  "median_threshold": 0.08740822225809097,
+  "quantiles": {
+    "q25": 0.04073893651366234,
+    "q50": 0.08740822225809097,
+    "q75": 0.1432775855064392
+  }
+}

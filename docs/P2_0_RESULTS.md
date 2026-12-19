@@ -4,6 +4,9 @@
 状态：完成。P1 的全部训练与评价记录保留；P2.0 未训练新模型、未修改
 `lambda_region`、未扩大 global latent dimension。checkpoint 冻结。
 
+后续有限相关长度 decoder noise 结果见
+[P2_1_RESULTS.md](P2_1_RESULTS.md)；本文件保留 P2.0 原始协议与结果。
+
 ## 1. 协议
 
 - 主 checkpoint：C-no-loading regional，best epoch 16；
