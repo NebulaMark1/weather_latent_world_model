@@ -19,7 +19,23 @@ def _read(path: Path) -> dict[str, dict]:
             line = line.strip()
             if line:
                 row = json.loads(line)
-                rows[str(row["event_id"])] = row
+                event_id = str(row["event_id"])
+                if event_id in rows:
+                    raise SystemExit(
+                        f"duplicate event_id {event_id!r} in {path}"
+                    )
+                if "n_windows" not in row or "window_ids" not in row:
+                    raise SystemExit(
+                        f"event {event_id!r} lacks n_windows/window_ids "
+                        f"in {path}"
+                    )
+                if int(row["n_windows"]) != len(row["window_ids"]):
+                    raise SystemExit(
+                        f"event {event_id!r} n_windows={row['n_windows']} "
+                        f"but has {len(row['window_ids'])} window_ids "
+                        f"in {path}"
+                    )
+                rows[event_id] = row
     return rows
 
 

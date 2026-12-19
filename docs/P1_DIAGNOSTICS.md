@@ -166,6 +166,13 @@ PIT、predictive variance、spread-skill、MSE/MAE。计划评估：
 和 event metrics 的输出均记录实际 window_id/event_id；bootstrap 脚本在计算前
 严格校验 event 集合与 window 集合一致，不允许静默取交集。
 
+**预注册统一汇总指标**：`signed_composite_analytic_crps` 定义为三个非均值
+方向（`left_minus_right`、`top_minus_bottom`、`center_minus_surround`）与
+scales [8,16,32,64,128] 的 15 个 analytic CRPS 的等权平均。分方向、分尺度
+结果全部保留；若某事件缺少任一必要分量，composite 记为缺失并报告，不静默
+使用不完全平均。paired/interaction bootstrap 以该 composite 作为统一汇总
+指标之一。
+
 ## 4. C 训练稳定性诊断
 
 ### 4.1 Trainer 记录修复
@@ -234,6 +241,32 @@ forecast NLL 的约 2–5%；虽然方向大体为正相关，但权重偏小。
 lambda_region 提高约一个数量级（具体值仍需基于新的 16-event 梯度审计、
 独立事件结果和稳定性诊断确定），在当前正式审计完成前暂不提高 lambda。
 
+### 4.4 A2 shared-noise 的尺度依赖（balanced calibration，初步）
+
+以下来自 72 个 balanced calibration events（不是 independent 结果，只用于
+尺度依赖诊断；独立结果待 job 1370）：
+
+| rho | scale | analytic CRPS | coverage 0.9 | spread-skill |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 8 | 0.03442 | 0.2973 | 0.1188 |
+| 0 | 16 | 0.03188 | 0.1680 | 0.0672 |
+| 0 | 32 | 0.02746 | 0.1009 | 0.0421 |
+| 0 | 64 | 0.02247 | 0.0642 | 0.0295 |
+| 0.25 | 8 | 0.02892 | 0.8184 | 0.4804 |
+| 0.25 | 16 | 0.02552 | 0.8422 | 0.5240 |
+| 0.25 | 32 | 0.02135 | 0.8775 | 0.5989 |
+| 0.25 | 64 | 0.01738 | 0.9163 | 0.6925 |
+| 0.50 | 8 | 0.02806 | 0.8964 | 0.6690 |
+| 0.50 | 16 | 0.02497 | 0.9157 | 0.7380 |
+| 0.50 | 32 | 0.02131 | 0.9395 | 0.8459 |
+| 0.50 | 64 | 0.01793 | 0.9637 | 0.9790 |
+
+初步尺度依赖：rho=0 的 coverage 随尺度增大迅速下降；rho=0.25/0.5 的
+coverage 随尺度增大改善，spread-skill 也增大；analytic CRPS 在所有 rho 下
+随尺度增大而下降。rho=0.5 在较大尺度有接近/超过 nominal 的 coverage，
+但不能据此重新选择 rho；最终仍按 calibration 固定的 0.5 为主、0.25 为敏感性
+对照。
+
 ## 5. Interaction bootstrap
 
 新增脚本 `scripts/interaction_event_bootstrap.py`，按 event_id 对齐四个
@@ -249,6 +282,9 @@ interaction = (C_region - C_original) - (Noload_region - Noload_original)
 计算前会验证四份文件的 event_id 集合和各 event 的 window_ids 完全一致；
 不一致直接报错，不会静默取交集。Signed projection 的逐事件 JSONL 使用同一
 验证协议。
+读取 JSONL 时会拒绝重复 event_id，并要求 `n_windows == len(window_ids)`；
+`scripts/audit_evaluation_outputs.py` 会对照独立 manifest 检查 event/window
+集合完全匹配、事件数（146）以及每个指标的有效事件数和缺失原因。
 
 ## 6. Pending evaluation plan
 
