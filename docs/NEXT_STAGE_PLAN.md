@@ -7,6 +7,8 @@
 上游后续给出的 P0–P5 具体要求与当前实现状态见
 [P0_P5_PLAN.md](P0_P5_PLAN.md)。
 P0 的首轮结果见 [P0_RESULTS.md](P0_RESULTS.md)。
+P0.4 exact regional probability / spatial-dependence results 见
+[P0_4_RESULTS.md](P0_4_RESULTS.md)。
 研究主线“不确定性表示 vs 观测更新”见
 [RESEARCH_VISION.md](RESEARCH_VISION.md)。
 

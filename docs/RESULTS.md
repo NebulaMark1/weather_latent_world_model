@@ -6,6 +6,8 @@
 讨论后的后续研究方向见 [NEXT_STAGE_PLAN.md](NEXT_STAGE_PLAN.md)。
 上游 P0–P5 诊断计划和 P0 结果见 [P0_P5_PLAN.md](P0_P5_PLAN.md) 与
 [P0_RESULTS.md](P0_RESULTS.md)。
+P0.4 analytic regional probability / spatial-dependence 结果见
+[P0_4_RESULTS.md](P0_4_RESULTS.md)。
 
 ## 1. 当前数据
 

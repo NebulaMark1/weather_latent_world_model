@@ -125,6 +125,9 @@ masked-region 实验来判断 global/local latent 是否真的能更新信息。
 5. P0.3 的归一化 Variogram 已可用于后续 masked-region 评价；当前方向与 legacy
    一致。
 
+P0.4 的 analytic regional mixture、spread-skill、PIT、shuffle control 和
+event-level bootstrap 结果见 [P0_4_RESULTS.md](P0_4_RESULTS.md)。
+
 ## 5. 可复核产物
 
 - 区域汇总：

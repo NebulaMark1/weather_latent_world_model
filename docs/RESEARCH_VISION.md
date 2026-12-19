@@ -15,6 +15,13 @@
 
 这些结果把问题从“有没有 latent”推进到“latent 是否表达了正确的空间相关结构”。
 
+P0.4 之后，这个判断更明确：analytic Gaussian-mixture 也确认 r=64 的 90% 区域
+coverage 只有约 0.07–0.21，且 PIT 明显偏离 uniform；同时 event-level bootstrap
+显示 C 相对 C-no-loading 的区域 CRPS/MSE/coverage/spread-skill 改善显著
+（NLL 在 event-level 不显著），global/local sampling intervention 都会降低
+区域概率性能，但整体 MSE 的 global 效果不显著。因此 Representation 问题仍然
+是当前主线，且需要 multi-scale probabilistic supervision 来改善。
+
 ## 2. 两个相互联系、可独立验证的问题
 
 ### 问题一：Representation

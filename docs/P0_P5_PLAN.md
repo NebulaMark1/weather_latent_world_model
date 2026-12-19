@@ -68,6 +68,10 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
 
 ## P1：A2 与训练稳定性
 
+- 1,254-event Stage A checkpoint 已在完整 1293-window val 复核：
+  MSE=450.47、MAE=9.086、CSI16=0.7688（537-event 为 507.09/9.808/0.7472）；
+  后续 A2/B/C 可基于该更强 Stage A 初始化。
+
 - A2：deterministic latent、deterministic prior/posterior、Gaussian decoder；
   无 latent sampling、无 latent KL；forecast/reconstruction 使用 Gaussian NLL。
 - decoder 是否输出分布与 latent 是否随机解耦；A2 评估使用解析 Gaussian
@@ -165,9 +169,18 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
 - P1–P5 尚未开始；A2、mask-aware 双通道 encoder、cross-region update 协议等
   仍待实现。
 
-补充（2026-12-19）：P0.4 analytic mixture/spread-skill helpers 已在 evaluator
-中实现，128-window normal 模型评估正在运行；P0.4.4/5、P1、P1.5、P2–P5 尚未
-开始。研究主线见 `RESEARCH_VISION.md`。
+补充（2026-12-19）：P0.4 已完成 128-window 首轮实现与评估：
+
+- analytic Gaussian-mixture regional metrics、spread-skill、两个 latent fraction
+  统计量、PIT histogram 已实现；
+- C/B/C-no-loading normal 与 C global/local/all 干预已跑 128 windows；
+- 空间 ensemble-member shuffle control 已在 C normal 上跑 3 个 permutation seeds；
+- event-level 逐 event 结果与 paired bootstrap 已对 C vs no-loading、C global/
+  local/all vs normal 等关键差值运行；
+- 历史观测 strong_echo 与历史 any strong_echo 类别已实现并纳入 regional 结果。
+
+结果见 `P0_4_RESULTS.md`。P1、P1.5、P2–P5 尚未开始。研究主线见
+`RESEARCH_VISION.md`。
 
 ## P0 实现定义（2026-12-18）
 

@@ -621,3 +621,19 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - P0.1–P0.3 的 32/128-window MC=20 诊断已完成；128-window 结果、曲线和
   干预对比见 `docs/P0_RESULTS.md`。
 - 当前 77 个 pytest 通过。
+
+## 2026-12-19：P0.4 区域概率与空间相关性诊断
+
+- 新增 analytic Gaussian-mixture 区域 NLL/CRPS/quantile/PIT，独立 region
+  variance floor（1e-30，不复用 pixel decoder 的 [-10,5] clamp）。
+- 新增 spread-skill、RMSE、mean bias、residual variance、sample variance、
+  `mean(latent/total)` 与 `mean(latent)/mean(total)` 两种 latent fraction。
+- 新增 C normal/global/local/all 干预的 analytic 结果；event-level paired
+  bootstrap（5000 次）覆盖 C vs no-loading 及 C global/local/all vs normal。
+- 新增 evaluation-only spatial ensemble-member shuffle control（3 个 seed），
+  单像素 CRPS/mean 基本不变，regional CRPS/coverage/sample variance 改变。
+- 新增历史观测定义的 `strong_echo_history` / `strong_echo_history_any`；
+  原未来 target `strong_echo` 保留作诊断。
+- 1,254-event scale-up Stage A 已在完整 1293-window val 复核：
+  MSE=450.47、MAE=9.086、CSI16=0.7688。
+- 完整结果见 `docs/P0_4_RESULTS.md`；当前 77 个 pytest 通过。

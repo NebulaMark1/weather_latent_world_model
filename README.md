@@ -87,6 +87,8 @@ Adopted P0–P5 implementation plan and current status:
 [docs/P0_P5_PLAN.md](docs/P0_P5_PLAN.md).
 P0 multi-scale/intervention/variogram results:
 [docs/P0_RESULTS.md](docs/P0_RESULTS.md).
+P0.4 analytic regional probability, spread-skill, shuffle-control and event-level
+bootstrap results: [docs/P0_4_RESULTS.md](docs/P0_4_RESULTS.md).
 Research questions (representation vs observation update):
 [docs/RESEARCH_VISION.md](docs/RESEARCH_VISION.md).
 
