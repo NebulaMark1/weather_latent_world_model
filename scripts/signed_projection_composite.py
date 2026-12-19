@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 
@@ -56,8 +57,18 @@ def main() -> None:
     missing_by_event = {}
     output_rows = []
     for row in rows:
-        available = [key for key in required if row.get(key) is not None]
-        missing = [key for key in required if row.get(key) is None]
+        available = []
+        missing = []
+        for key in required:
+            value = row.get(key)
+            if (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(float(value))
+            ):
+                available.append(key)
+            else:
+                missing.append(key)
         if missing:
             missing_by_event[row["event_id"]] = missing
             row[COMPOSITE_KEY] = None

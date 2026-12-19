@@ -170,7 +170,8 @@ PIT、predictive variance、spread-skill、MSE/MAE。计划评估：
 方向（`left_minus_right`、`top_minus_bottom`、`center_minus_surround`）与
 scales [8,16,32,64,128] 的 15 个 analytic CRPS 的等权平均。分方向、分尺度
 结果全部保留；若某事件缺少任一必要分量，composite 记为缺失并报告，不静默
-使用不完全平均。paired/interaction bootstrap 以该 composite 作为统一汇总
+使用不完全平均。所有 15 个分量都用 `math.isfinite()` 检查，NaN/Inf 同样
+计入缺失。paired/interaction bootstrap 以该 composite 作为统一汇总
 指标之一。
 
 ## 4. C 训练稳定性诊断
@@ -295,6 +296,29 @@ interaction = (C_region - C_original) - (Noload_region - Noload_original)
 - 这些事件仍输出 MSE 等可用字段，逐指标的有效/缺失计数和缺失示例已写入
   `c_original.audit.csv`；bootstrap 前会按指标报告有效事件数，不会静默把它
   当成 146 个有效事件。
+
+### 2.1 目标有效性原始数据审计与统一修正
+
+脚本：`scripts/audit_event_target_availability.py`。对 independent 的 146 个
+window 直接读取 VIL 原始 HDF5，结果：
+
+- 4 个事件的目标未来 12 帧**全部完全缺失**：S805989、S813578、S822718、
+  S837764；逐帧有效像素均为 0，未来 12 帧 VIL 缺失比例均为 100%；
+- 另有 12 个事件存在部分目标缺失（但仍有有效目标像素），不进入“完全缺失”
+  列表；
+- 上述 4 个事件的输入缺失比例分别为 100%、38.46%、100%、7.66%；
+- 使用 A2、C original、C+regional、C-no-loading original、C-no-loading
+  regional 的 best checkpoint 对这 4 个窗口逐前向检查，所有输出张量
+  （pred_mean/pred_logvar/recon 等）均为有限值，没有发现模型输出 NaN/Inf；
+- 因此异常来自目标完全缺失，不是模型数值溢出。
+
+统一规则：一个 event 的所有未来目标帧均无有效像素时，该 event 的所有数值
+评价指标统一记为缺失，不允许 MSE/MAE 以 0 误差参与统计。脚本
+`scripts/apply_target_validity.py` 对已有 event JSONL 做离线修正，保留完整
+146 事件清单、event_id/window_id、有效性标记与
+`missing_reason="target_completely_missing"`。C original/regional/no-loading
+original 的已存在 event 文件已生成 `*_valid.jsonl`，审计显示每个指标有效
+事件数为 142、缺失 4。
 
 ## 6. Pending evaluation plan
 
