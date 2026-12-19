@@ -89,7 +89,8 @@
   best epoch 1；full-val NLL=-2.1037）。
   Scale-up Stage A pilot（1,254-event manifest，debug job 1304）已完成 20 epochs：
   best epoch 15，trainer val_total=0.042037、val MSE=0.006862、val MAE=0.035175
-  （537-event pilot 为 0.045005/0.007536/0.037469）。
+  （537-event pilot 为 0.045005/0.007536/0.037469）；完整 1293-window val 复算
+  MSE=450.47、MAE=9.086、CSI16=0.7688（537-event 为 507.09/9.808/0.7472）。
 - 恢复验收：已在真实 partial-VIL debug split 上完成 SIGUSR1 中断→同命令续跑
   （5 epoch，metrics 无重复 epoch），满足后续 `run --bg` 的恢复前置检查；
   正式 pilot 仍会按同一命令/输出目录监控。
@@ -126,7 +127,7 @@
   507.09）略差；no-loading hierarchical 消融结果混合（NLL/MSE 略差，threshold
   CSI/SUCR/BIAS 略好，两个 checkpoint 的 global KL 都约 0.005）。Energy Score
   已改为 p=1 并加入 latent/decoder variance decomposition；MC validation 使用
-  `training.val_mc_samples`、固定 validation seed 并恢复训练 RNG。当前测试总数 72。
+  `training.val_mc_samples`、固定 validation seed 并恢复训练 RNG。当前测试总数 77。
 
 ## 2026-12-18 讨论后的方向调整
 

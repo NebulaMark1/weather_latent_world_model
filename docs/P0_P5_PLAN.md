@@ -36,6 +36,36 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
   提高有效对采样密度。
 - 分别报告 near/medium/far 距离的 Variogram；保留原始 legacy 指标。
 
+### 0.4 精确区域概率评估与空间相关性诊断
+
+- 对每个区域 R 和 latent rollout s：
+  - `mu_s_R = sum_i(mu_s_i) / N_R`；
+  - `var_s_R = sum_i(exp(logvar_s_i)) / N_R^2`；
+  - 区域预测分布为等权 Gaussian mixture `F_R(y) = mean_s NormalCDF(y; mu_s_R, var_s_R)`；
+  - 用数值二分求解 mixture quantiles。
+- 输出 analytic mixture coverage 0.5/0.9、interval width、analytic NLL、
+  Gaussian mixture CRPS、PIT histogram；保留旧 empirical ensemble 指标。
+- 区域方差可能远小于 exp(-10)，不得对聚合后的区域 logvar 复用像素 decoder 的
+  [-10, 5] clamp；使用独立的数值稳定下限。增加 S=1 与解析 Gaussian 一致性、
+  已知混合分布数值测试；A2/B/C/no-loading 正式比较统一 CRPS 口径。
+- 新增 regional spread-skill diagnostics：RMSE、mean predictive variance、
+  sqrt(mean predictive variance)、spread-skill ratio、mean bias、residual
+  variance、latent variance、decoder variance、latent fraction；
+  同时保存 `mean(latent/total)` 与 `mean(latent)/mean(total)` 两种统计量。
+- 对 normal/global_mean/local_mean/all_mean 补充所有尺度的 regional CRPS/MSE/
+  coverage/interval width/spread-skill，重点关注 global sampling 对 regional CRPS 的贡献。
+- 增加 evaluation-only spatial dependence destruction control：在每个空间位置独立
+  打乱 ensemble member 对应关系，保留每个像素的边缘分布，破坏空间相关性；
+  验证单像素 CRPS/mean 不变，比较 regional CRPS/variance/coverage/Variogram；
+  重复多个 permutation seed。明确该操作破坏所有输出空间依赖，不能单独归因于
+  global latent。
+- 统计协议：优先同一批 128 windows；保存关键差值的逐 event 结果，使用 paired
+  event-level bootstrap 95% CI；补充历史观测定义的 strong_echo 区域，保留未来
+  真值筛选的 strong_echo 作为诊断。
+- 当前实现约定：`strong_echo` 仍为未来 target 阈值筛选的诊断；新增
+  `strong_echo_history`（最后一个历史 VIL 帧超过阈值）和
+  `strong_echo_history_any`（任意历史 VIL 帧超过阈值，且历史 mask 有效）。
+
 ## P1：A2 与训练稳定性
 
 - A2：deterministic latent、deterministic prior/posterior、Gaussian decoder；
@@ -48,6 +78,23 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
 - pilot 可用固定 seed 的 MC=4 或 MC=8 validation；候选 checkpoint 和最终结果
   统一 MC=20 复核。正式比较尽量从同一 Stage A checkpoint 初始化，保持相同数据、
   预训练预算、微调预算和模型选择协议；旧的 A→B→C 链仅作探索。
+
+## P1.5：Multi-scale Probabilistic Supervision
+
+- 独立实验分支；先完成 P1 基础模型，再运行本实验。
+- `L_total = L_original + lambda_region * L_region`，
+  `L_region = sum_r w_r * CRPS(regional_predictive_distribution_r, regional_true_mean_r)`。
+- 初始尺度 `r=[8,32,64]`；每条 latent rollout 先聚合再计算区域概率分布；
+  优先复用 Gaussian mixture CRPS；先试 train MC=2，资源允许时 MC=4。
+- 记录额外训练耗时和显存；梯度必须传到 latent mean/logvar 和 loading；
+  通过梯度量级确定 lambda_region 起点；记录区域损失是否导致 decoder variance
+  无差别增大。
+- 最低对照：A2 original、A2+regional loss、C original、C+regional loss、
+  C-no-loading+regional loss；算力允许时加 B+regional loss；保持训练 MC 数量匹配；
+  另设相同 MC 数量但不加 regional loss 的对照。
+- 评价重点：regional CRPS/coverage、pixel-level accuracy、normalized Variogram、
+  global intervention 是否削弱区域概率优势、是否无差别扩大预测方差；
+  不能只以 coverage 接近 90% 判定成功。
 
 ## P2：Partial Observation 数据和训练协议
 
@@ -117,6 +164,10 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
   保留已实现；128-window 结果见 `P0_RESULTS.md`。
 - P1–P5 尚未开始；A2、mask-aware 双通道 encoder、cross-region update 协议等
   仍待实现。
+
+补充（2026-12-19）：P0.4 analytic mixture/spread-skill helpers 已在 evaluator
+中实现，128-window normal 模型评估正在运行；P0.4.4/5、P1、P1.5、P2–P5 尚未
+开始。研究主线见 `RESEARCH_VISION.md`。
 
 ## P0 实现定义（2026-12-18）
 

@@ -19,7 +19,7 @@
   - `dev_scale1254`：train 1,254 / val 431 / test 181；
 - 规划中的完整 train split 是 19,038 windows；当前仍有多个 2018 block 和完整
   test block 在下载。
-- 当前测试总数：**72 个 pytest 全部通过**。
+- 当前测试总数：**77 个 pytest 全部通过**。
 
 ## 2. staged Stage A/B/C pilots（2019 val，非正式全量）
 
@@ -46,8 +46,9 @@ subset、early stopping 6；Stage B 从 Stage A 初始化，Stage C 从 Stage B 
 - 1,254-event scale-up Stage A（debug job 1304）已完成 20 epochs：best epoch 15，
   trainer 256-window val_total=0.042037、val MSE=0.006862、val MAE=0.035175；
   537-event Stage A 对应值为 0.045005/0.007536/0.037469（MSE 相对下降约 8.9%）。
-  这支持“增加训练数据会改善确定性基线”，但不是 formal 1293-window 复算，也
-  不是对 Global Mist 的验证。
+  完整 1293-window val 复算为 MSE=450.47、MAE=9.086、CSI16=0.7688；537-event
+  official pilot 为 507.09/9.808/0.7472。这支持“增加训练数据会改善确定性
+  基线”（full-val MSE 相对下降约 11.2%），但不是对 Global Mist 的验证。
 
 ## 3. 内部 2018-val Stage A (非正式)
 
@@ -134,6 +135,6 @@ variance 远小于 decoder conditional variance；总方差基本由 decoder 条
 3. 在完整数据上完成正式 Stage A/B/C 训练（80-epoch 配置已存在，尚不能开工）；
 4. 完成 K=4/16、no-loading、no-reconstruction、缺失模态等正式消融；
 5. 在完整 val/test 上用 MC=20 做最终概率评估和论文级表格/图；
-6. scale-up Stage A pilot（1,254 train events，debug job 1304）已完成；trainer
-   validation 相比 537-event pilot 改善，但仍需用正式 evaluator 复核并用于后续
-   scale-up A2/B/C 初始化。
+6. scale-up Stage A pilot（1,254 train events，debug job 1304）已完成，并在完整
+   1293-window val 上复核：MSE=450.47、MAE=9.086、CSI16=0.7688；可作为后续
+   scale-up A2/B/C 的更强确定性初始化/对照。

@@ -9,13 +9,19 @@ from sevir_hwlm.metrics.probabilistic import (
     ensemble_coverage_membership,
     ensemble_crps,
     gaussian_crps,
+    gaussian_mixture_cdf,
+    gaussian_mixture_crps,
+    gaussian_mixture_nll,
+    gaussian_mixture_quantiles,
     mixture_gaussian_nll,
     mixture_variance_decomposition,
     pearson_from_sums,
+    regional_analytic_mixture_metrics,
     regional_gaussian_mixture_moments,
     regional_mean,
     regional_mixture_metrics,
     regional_sample_means,
+    shuffle_ensemble_spatially,
     variogram_pair_counts,
     variogram_score,
 )
@@ -117,6 +123,37 @@ def test_ensemble_crps_single_and_small_ensemble() -> None:
     assert torch.isclose(three, torch.tensor([5.0 / 9.0]))
 
 
+def test_spatial_ensemble_shuffle_preserves_pixel_marginals() -> None:
+    torch.manual_seed(0)
+    samples = torch.randn(6, 1, 1, 1, 4, 4)
+    target = torch.randn(1, 1, 1, 4, 4)
+    generator = torch.Generator().manual_seed(7)
+    shuffled = shuffle_ensemble_spatially(samples, generator)
+    assert torch.allclose(samples.mean(dim=0), shuffled.mean(dim=0), atol=1e-6)
+    assert torch.allclose(
+        ensemble_crps(target, samples),
+        ensemble_crps(target, shuffled),
+        atol=1e-6,
+    )
+
+    # A constant per-member field has strongly correlated regional means.
+    # Per-pixel member shuffling should reduce the regional variance.
+    members = torch.arange(8, dtype=torch.float32)
+    constant = members.view(8, 1, 1, 1, 1, 1).expand(8, 1, 1, 1, 4, 4)
+    mask = torch.ones(1, 1, 1, 4, 4, dtype=torch.bool)
+    original_means = regional_sample_means(constant, mask, 4)
+    shuffled_means = regional_sample_means(
+        shuffle_ensemble_spatially(
+            constant, torch.Generator().manual_seed(8)
+        ),
+        mask,
+        4,
+    )
+    original_variance = original_means.var(dim=0, unbiased=False).item()
+    shuffled_variance = shuffled_means.var(dim=0, unbiased=False).item()
+    assert shuffled_variance < original_variance
+
+
 def test_mixture_gaussian_nll_matches_single_component() -> None:
     target = torch.tensor([1.0])
     means = torch.tensor([[0.0], [0.0], [0.0]])
@@ -126,6 +163,69 @@ def test_mixture_gaussian_nll_matches_single_component() -> None:
     single = mixture_gaussian_nll(target, means[:1], logvars[:1])
     assert torch.isclose(single, torch.tensor([0.5]))
     assert torch.isfinite(nll).all()
+
+
+def test_gaussian_mixture_crps_matches_gaussian_and_numeric() -> None:
+    target = torch.tensor([0.4])
+    mean = torch.tensor([[0.1]])
+    logvar = torch.tensor([[0.3]])
+    analytic = gaussian_mixture_crps(
+        target, mean, torch.exp(logvar)
+    )
+    gaussian = gaussian_crps(target, mean[0], logvar[0])
+    assert torch.isclose(analytic, gaussian.double(), atol=1e-6)
+
+    target = torch.tensor([0.3])
+    means = torch.tensor([[-1.0], [2.0]])
+    variances = torch.tensor([[0.5], [1.0]])
+    analytic = gaussian_mixture_crps(target, means, variances)
+    grid = torch.linspace(-20.0, 20.0, 40001, dtype=torch.float64)
+    weights = torch.tensor([0.5, 0.5], dtype=torch.float64)
+    sigma = variances.squeeze(-1).sqrt()
+    means_flat = means.squeeze(-1)
+    cdf = (
+        weights[:, None]
+        * torch.special.ndtr(
+            (grid[None, :] - means_flat[:, None]) / sigma[:, None]
+        )
+    ).sum(dim=0)
+    indicator = (grid >= target.item()).double()
+    numeric = torch.trapz((cdf - indicator).pow(2), grid)
+    assert torch.isclose(analytic, numeric.reshape_as(analytic), atol=1e-3)
+
+
+def test_gaussian_mixture_nll_matches_gaussian() -> None:
+    target = torch.tensor([1.0])
+    mean = torch.tensor([[0.0]])
+    logvar = torch.tensor([[0.0]])
+    nll = gaussian_mixture_nll(target, mean, torch.exp(logvar))
+    expected = (
+        0.5 * (logvar + (target - mean).pow(2) * torch.exp(-logvar))
+    ).double()
+    assert torch.allclose(nll.reshape_as(expected), expected)
+
+
+def test_gaussian_mixture_cdf_and_quantiles() -> None:
+    means = torch.tensor([[-1.0], [1.0]])
+    variances = torch.ones_like(means)
+    at_zero = gaussian_mixture_cdf(torch.tensor([0.0]), means, variances)
+    assert torch.isclose(at_zero, torch.tensor([0.5], dtype=torch.float64))
+    quantiles = gaussian_mixture_quantiles(
+        means, variances, [0.5, 0.9]
+    )
+    assert torch.isclose(
+        quantiles[0], torch.tensor([0.0], dtype=torch.float64), atol=1e-5
+    )
+    at_q90 = gaussian_mixture_cdf(quantiles[1], means, variances)
+    assert torch.isclose(
+        at_q90, torch.tensor([0.9], dtype=torch.float64), atol=1e-4
+    )
+
+    mean = torch.tensor([[0.0]])
+    var = torch.tensor([[1.0]])
+    single = gaussian_mixture_quantiles(mean, var, [0.9])[0]
+    expected = torch.special.ndtri(torch.tensor(0.9, dtype=torch.float64))
+    assert torch.isclose(single, expected.reshape_as(single), atol=1e-4)
 
 
 def test_mixture_variance_decomposition() -> None:
@@ -201,6 +301,38 @@ def test_regional_mixture_metrics_aggregate_over_tiles() -> None:
     assert out["decoder_variance"] == [4.0]
     assert out["latent_fraction"] == [0.0]
     assert out["valid_pixels"] == [4.0]
+    assert out["error_sum"] == [-4.0]
+    assert out["sample_variance"] == [0.0]
+
+
+def test_regional_analytic_mixture_metrics_gaussian_case() -> None:
+    target = torch.ones(1, 1, 1, 2, 2)
+    mask = torch.ones_like(target, dtype=torch.bool)
+    component_means = torch.zeros(2, 1, 1, 1, 2, 2)
+    component_logvars = torch.zeros_like(component_means)
+    out = regional_analytic_mixture_metrics(
+        target,
+        component_means,
+        component_logvars,
+        mask,
+        region_size=1,
+    )
+    assert out["n_regions"] == [4]
+    # Four identical N(0,1) regions, target 1:
+    # analytic NLL per region is 0.5, CRPS is the Gaussian CRPS, and PIT=0.8413.
+    assert abs(out["analytic_nll"][0] - 2.0) < 1e-6
+    gaussian = gaussian_crps(
+        target.reshape(-1)[:1],
+        torch.zeros(1),
+        torch.zeros(1),
+    ).item()
+    assert abs(out["analytic_crps"][0] - 4.0 * gaussian) < 1e-5
+    assert out["analytic_coverage_0.5"][0] == 0.0
+    assert out["analytic_coverage_0.9"][0] == 4.0
+    width_90 = 2.0 * torch.special.ndtri(torch.tensor(0.95)).item()
+    assert abs(out["analytic_interval_width_0.9"][0] - 4.0 * width_90) < 1e-3
+    assert sum(out["pit_hist"][0]) == 4.0
+    assert out["pit_hist"][0][8] == 4.0
 
 
 def test_ensemble_coverage_membership() -> None:

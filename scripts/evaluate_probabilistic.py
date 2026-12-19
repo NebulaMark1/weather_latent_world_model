@@ -9,6 +9,7 @@ import math
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import torch
 from torch.utils.data import DataLoader
@@ -28,7 +29,9 @@ from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     ensemble_crps,
     gaussian_crps,
     pearson_from_sums,
+    regional_analytic_mixture_metrics,
     regional_mixture_metrics,
+    shuffle_ensemble_spatially,
     variogram_score,
     variogram_pair_counts,
 )
@@ -127,6 +130,57 @@ def _finalize_regional_metrics(
                         values.append(sums[name][k] / count)
                 key = "valid_pixels_mean" if name == "valid_pixels" else name
                 per_lead[key] = values
+            derived_names = (
+                "rmse",
+                "mean_predictive_variance",
+                "sqrt_mean_predictive_variance",
+                "spread_skill_ratio",
+                "mean_bias",
+                "residual_variance",
+                "sample_variance",
+                "latent_fraction_mean",
+                "latent_fraction_ratio_of_means",
+            )
+            for name in derived_names:
+                per_lead[name] = []
+            error_sums = sums.get("error_sum", [0.0] * n_leads)
+            sample_variance_sums = sums.get(
+                "sample_variance", [0.0] * n_leads
+            )
+            for k in range(n_leads):
+                count = n_regions[k]
+                if count <= 0:
+                    for name in derived_names:
+                        per_lead[name].append(None)
+                    continue
+                mse = per_lead["mse"][k]
+                total_variance = per_lead["total_variance"][k]
+                latent_variance = per_lead["latent_variance"][k]
+                bias = error_sums[k] / count
+                residual_variance = max(mse - bias * bias, 0.0)
+                per_lead["rmse"].append(math.sqrt(mse))
+                per_lead["mean_predictive_variance"].append(total_variance)
+                per_lead["sqrt_mean_predictive_variance"].append(
+                    math.sqrt(total_variance)
+                )
+                per_lead["spread_skill_ratio"].append(
+                    math.sqrt(total_variance) / math.sqrt(mse)
+                    if mse > 0
+                    else None
+                )
+                per_lead["mean_bias"].append(bias)
+                per_lead["residual_variance"].append(residual_variance)
+                per_lead["sample_variance"].append(
+                    sample_variance_sums[k] / count
+                )
+                per_lead["latent_fraction_mean"].append(
+                    per_lead["latent_fraction"][k]
+                )
+                per_lead["latent_fraction_ratio_of_means"].append(
+                    latent_variance / total_variance
+                    if total_variance > 0
+                    else None
+                )
             total_regions = sum(n_regions)
             overall: dict[str, float | int | None] = {
                 "n_region_lead_pairs": int(total_regions),
@@ -137,6 +191,40 @@ def _finalize_regional_metrics(
                     overall[key] = None
                 else:
                     overall[key] = sum(sums[name]) / total_regions
+            error_total = sum(error_sums)
+            sample_variance_total = sum(sample_variance_sums)
+            for name in derived_names:
+                overall[name] = None
+            if total_regions > 0:
+                mse = overall["mse"]
+                total_variance = overall["total_variance"]
+                latent_variance = overall["latent_variance"]
+                bias = error_total / total_regions
+                overall["rmse"] = math.sqrt(mse)
+                overall["mean_predictive_variance"] = total_variance
+                overall["sqrt_mean_predictive_variance"] = math.sqrt(
+                    total_variance
+                )
+                overall["spread_skill_ratio"] = (
+                    math.sqrt(total_variance) / math.sqrt(mse)
+                    if mse > 0
+                    else None
+                )
+                overall["mean_bias"] = bias
+                overall["residual_variance"] = max(
+                    mse - bias * bias, 0.0
+                )
+                overall["sample_variance"] = (
+                    sample_variance_total / total_regions
+                )
+                overall["latent_fraction_mean"] = overall[
+                    "latent_fraction"
+                ]
+                overall["latent_fraction_ratio_of_means"] = (
+                    latent_variance / total_variance
+                    if total_variance > 0
+                    else None
+                )
             by_category[category] = {
                 "per_lead": per_lead,
                 "overall": overall,
@@ -154,8 +242,131 @@ def _finalize_regional_metrics(
             "full": "all valid pixels",
             "valid_echo": "valid target pixels with positive VIL",
             "strong_echo": "valid target pixels above strong threshold",
+            "strong_echo_history": (
+                "target-valid pixels whose last historical VIL frame "
+                "was above strong threshold"
+            ),
+            "strong_echo_history_any": (
+                "target-valid pixels with any historical VIL frame "
+                "above strong threshold"
+            ),
         },
         "coverage_levels": list(coverage_levels),
+        "results": results,
+    }
+
+
+def _finalize_analytic_regional_metrics(
+    analytic_sums: dict[tuple[int, str], dict[str, list[float]]],
+    analytic_pit_sums: dict[
+        tuple[int, str], list[list[float]]
+    ],
+    scales: list[int],
+    categories: tuple[str, ...],
+    n_leads: int,
+    *,
+    coverage_levels: tuple[float, ...] = (0.5, 0.9),
+    pit_bins: int = 10,
+    quantile_iterations: int = 60,
+) -> dict:
+    results: dict[str, dict] = {}
+    for scale in scales:
+        by_category: dict[str, dict] = {}
+        for category in categories:
+            sums = analytic_sums.get((scale, category))
+            if sums is None:
+                sums = {
+                    name: [0.0] * n_leads
+                    for name in ("analytic_nll", "analytic_crps")
+                }
+                sums["n_regions"] = [0.0] * n_leads
+                for level in coverage_levels:
+                    sums[f"analytic_coverage_{level:g}"] = [0.0] * n_leads
+                    sums[f"analytic_interval_width_{level:g}"] = [
+                        0.0
+                    ] * n_leads
+            n_regions = sums.get("n_regions", [0.0] * n_leads)
+            per_lead: dict[str, list] = {
+                "n_regions": [int(x) for x in n_regions],
+                "pit_hist": [],
+                "pit_hist_normalized": [],
+            }
+            for name, values in sums.items():
+                if name == "n_regions":
+                    continue
+                per_lead[name] = []
+                for k in range(n_leads):
+                    count = n_regions[k]
+                    if count <= 0:
+                        per_lead[name].append(None)
+                    else:
+                        per_lead[name].append(values[k] / count)
+            pit = analytic_pit_sums.get(
+                (scale, category),
+                [[0.0] * pit_bins for _ in range(n_leads)],
+            )
+            for k in range(n_leads):
+                counts = [int(x) for x in pit[k]]
+                per_lead["pit_hist"].append(counts)
+                count = n_regions[k]
+                per_lead["pit_hist_normalized"].append(
+                    [
+                        value / count if count > 0 else None
+                        for value in counts
+                    ]
+                )
+            total_regions = sum(n_regions)
+            overall: dict[str, float | int | None] = {
+                "n_region_lead_pairs": int(total_regions),
+            }
+            for name, values in sums.items():
+                if name == "n_regions":
+                    continue
+                overall[name] = (
+                    sum(values) / total_regions
+                    if total_regions > 0
+                    else None
+                )
+            pit_overall = [
+                sum(pit[k][b] for k in range(n_leads))
+                for b in range(pit_bins)
+            ]
+            overall["pit_hist"] = [int(x) for x in pit_overall]
+            overall["pit_hist_normalized"] = [
+                value / total_regions if total_regions > 0 else None
+                for value in pit_overall
+            ]
+            by_category[category] = {
+                "per_lead": per_lead,
+                "overall": overall,
+            }
+        results[str(scale)] = by_category
+    return {
+        "definition": (
+            "Analytic equal-weight Gaussian mixture for each regional mean. "
+            "For each component: mu_R=sum_i(mu_i)/N_R, "
+            "var_R=sum_i(exp(logvar_i))/N_R^2. Quantiles use vectorized "
+            "bisection. Regional variance floor is independent of the "
+            "pixel decoder logvar clamp."
+        ),
+        "nll_constant_included": False,
+        "region_variance_floor": 1e-30,
+        "quantile_iterations": int(quantile_iterations),
+        "pit_bins": int(pit_bins),
+        "coverage_levels": list(coverage_levels),
+        "categories": {
+            "full": "all valid pixels",
+            "valid_echo": "valid target pixels with positive VIL",
+            "strong_echo": "valid target pixels above strong threshold",
+            "strong_echo_history": (
+                "target-valid pixels whose last historical VIL frame "
+                "was above strong threshold"
+            ),
+            "strong_echo_history_any": (
+                "target-valid pixels with any historical VIL frame "
+                "above strong threshold"
+            ),
+        },
         "results": results,
     }
 
@@ -312,6 +523,34 @@ def main() -> None:
         default=133.0,
         help="raw VIL threshold defining the strong-echo region",
     )
+    parser.add_argument(
+        "--analytic-regional",
+        action="store_true",
+        help="compute analytic Gaussian-mixture regional probabilities",
+    )
+    parser.add_argument(
+        "--analytic-categories",
+        nargs="+",
+        default=["full"],
+        choices=[
+            "full",
+            "valid_echo",
+            "strong_echo",
+            "strong_echo_history",
+            "strong_echo_history_any",
+        ],
+    )
+    parser.add_argument("--analytic-pit-bins", type=int, default=10)
+    parser.add_argument(
+        "--analytic-quantile-iterations", type=int, default=60
+    )
+    parser.add_argument(
+        "--ensemble-shuffle-seeds",
+        nargs="+",
+        type=int,
+        default=[],
+        help="evaluation-only spatial ensemble-member shuffle controls",
+    )
     parser.add_argument("--device", default=None)
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--out", default=None)
@@ -368,6 +607,15 @@ def main() -> None:
     torch.manual_seed(seed)
     if device.type == "cuda":
         torch.cuda.manual_seed_all(seed)
+    shuffle_seeds = list(
+        dict.fromkeys(int(value) for value in args.ensemble_shuffle_seeds)
+    )
+    shuffle_generators = {
+        value: torch.Generator(
+            device=device.type if device.type == "cuda" else "cpu"
+        ).manual_seed(value)
+        for value in shuffle_seeds
+    }
 
     dataset = create_dataset(
         cfg, args.split, max_windows=args.max_windows, seed=seed
@@ -426,9 +674,29 @@ def main() -> None:
         "medium": max(2, min(vil_height, vil_width) // 16),
         "far": max(4, min(vil_height, vil_width) // 4),
     }
-    regional_enabled = bool(args.regional_metrics)
+    regional_enabled = bool(
+        args.regional_metrics or args.analytic_regional or shuffle_seeds
+    )
     regional_scales = list(dict.fromkeys(int(r) for r in args.regional_scales))
-    regional_categories = ("full", "valid_echo", "strong_echo")
+    regional_categories = (
+        "full",
+        "valid_echo",
+        "strong_echo",
+        "strong_echo_history",
+        "strong_echo_history_any",
+    )
+    analytic_categories = (
+        tuple(dict.fromkeys(args.analytic_categories))
+        if args.analytic_regional
+        else ()
+    )
+    if args.analytic_regional:
+        if int(args.analytic_pit_bins) <= 0:
+            raise SystemExit("--analytic-pit-bins must be positive")
+        if int(args.analytic_quantile_iterations) <= 0:
+            raise SystemExit(
+                "--analytic-quantile-iterations must be positive"
+            )
     if regional_enabled:
         if any(scale <= 0 for scale in regional_scales):
             raise SystemExit("--regional-scales must be positive")
@@ -440,6 +708,27 @@ def main() -> None:
     regional_sums: dict[
         tuple[int, str], dict[str, list[float]]
     ] = {}
+    analytic_sums: dict[
+        tuple[int, str], dict[str, list[float]]
+    ] = {}
+    analytic_pit_sums: dict[
+        tuple[int, str], list[list[float]]
+    ] = {}
+    shuffle_accum: dict[int, dict] = {
+        value: {
+            "regional": {},
+            "variogram": {
+                name: {
+                    "sums": [0.0] * n_leads,
+                    "counts": [0.0] * n_leads,
+                }
+                for name in variogram_band_pairs
+            },
+            "pixel_crps_max_abs_diff": 0.0,
+            "pixel_sample_mean_max_abs_diff": 0.0,
+        }
+        for value in shuffle_seeds
+    }
 
     squared = [0.0] * n_leads
     absolute = [0.0] * n_leads
@@ -678,11 +967,40 @@ def main() -> None:
                 energy_counts[k] += float(valid_energy.sum().item())
 
             if regional_enabled:
+                history_last_valid = torch.zeros_like(target_mask)
+                history_any_valid = torch.zeros_like(target_mask)
+                vil_input = batch.get("vil_input")
+                vil_input_mask = batch.get("vil_input_mask")
+                if vil_input is not None and vil_input_mask is not None:
+                    history_last = vil_input[:, :, -1]
+                    history_last_mask = vil_input_mask[:, :, -1].bool()
+                    history_last = (
+                        history_last >= args.strong_threshold / 254.0
+                    ) & history_last_mask
+                    history_last_valid = (
+                        history_last.unsqueeze(1).expand_as(target_mask)
+                        & target_mask
+                    )
+                    history_any_mask = vil_input_mask.bool().any(dim=2)
+                    history_max = torch.where(
+                        vil_input_mask.bool(),
+                        vil_input,
+                        torch.zeros_like(vil_input),
+                    ).amax(dim=2)
+                    history_any = (
+                        history_max >= args.strong_threshold / 254.0
+                    ) & history_any_mask
+                    history_any_valid = (
+                        history_any.unsqueeze(1).expand_as(target_mask)
+                        & target_mask
+                    )
                 category_masks = {
                     "full": target_mask,
                     "valid_echo": target_mask & (target > 0.0),
                     "strong_echo": target_mask
                     & (target >= args.strong_threshold / 254.0),
+                    "strong_echo_history": history_last_valid,
+                    "strong_echo_history_any": history_any_valid,
                 }
                 for category, category_mask in category_masks.items():
                     if not bool(category_mask.any().item()):
@@ -706,6 +1024,122 @@ def main() -> None:
                         for name, values in stats.items():
                             for k, value in enumerate(values):
                                 regional_sums[key][name][k] += float(value)
+                if args.analytic_regional:
+                    for category in analytic_categories:
+                        analytic_mask = category_masks[category]
+                        if not bool(analytic_mask.any().item()):
+                            continue
+                        for scale in regional_scales:
+                            stats = regional_analytic_mixture_metrics(
+                                target,
+                                component_means,
+                                component_logvars,
+                                analytic_mask,
+                                scale,
+                                coverage_levels=(0.5, 0.9),
+                                pit_bins=int(args.analytic_pit_bins),
+                                quantile_iterations=int(
+                                    args.analytic_quantile_iterations
+                                ),
+                            )
+                            key = (scale, category)
+                            if key not in analytic_sums:
+                                analytic_sums[key] = {
+                                    name: [0.0] * n_leads
+                                    for name in stats
+                                    if name != "pit_hist"
+                                }
+                                analytic_pit_sums[key] = [
+                                    [0.0] * int(args.analytic_pit_bins)
+                                    for _ in range(n_leads)
+                                ]
+                            for name, values in stats.items():
+                                if name == "pit_hist":
+                                    for k, hist in enumerate(values):
+                                        for b, value in enumerate(hist):
+                                            analytic_pit_sums[key][k][b] += float(
+                                                value
+                                            )
+                                else:
+                                    for k, value in enumerate(values):
+                                        analytic_sums[key][name][k] += float(
+                                            value
+                                        )
+
+            if shuffle_seeds:
+                original_sample_mean = sample_fields.mean(dim=0)
+                for shuffle_seed in shuffle_seeds:
+                    shuffled = shuffle_ensemble_spatially(
+                        sample_fields,
+                        shuffle_generators[shuffle_seed],
+                    )
+                    shuffled_crps = ensemble_crps(target, shuffled)
+                    crps_diff = float(
+                        torch.abs(shuffled_crps - crps_ensemble)
+                        .max()
+                        .item()
+                    )
+                    mean_diff = float(
+                        torch.abs(
+                            shuffled.mean(dim=0) - original_sample_mean
+                        )
+                        .max()
+                        .item()
+                    )
+                    accum = shuffle_accum[shuffle_seed]
+                    accum["pixel_crps_max_abs_diff"] = max(
+                        accum["pixel_crps_max_abs_diff"], crps_diff
+                    )
+                    accum["pixel_sample_mean_max_abs_diff"] = max(
+                        accum["pixel_sample_mean_max_abs_diff"], mean_diff
+                    )
+                    for scale in regional_scales:
+                        stats = regional_mixture_metrics(
+                            target,
+                            component_means,
+                            component_logvars,
+                            shuffled,
+                            target_mask,
+                            scale,
+                            coverage_levels=(0.5, 0.9),
+                        )
+                        key = (scale, "full")
+                        if key not in accum["regional"]:
+                            accum["regional"][key] = {
+                                name: [0.0] * n_leads
+                                for name in stats
+                            }
+                        for name, values in stats.items():
+                            for k, value in enumerate(values):
+                                accum["regional"][key][name][k] += float(
+                                    value
+                                )
+                    for band_name, band_pairs in variogram_band_pairs.items():
+                        if band_pairs.numel() == 0:
+                            continue
+                        scores = variogram_score(
+                            target,
+                            shuffled,
+                            band_pairs,
+                            p=args.variogram_p,
+                            mask=target_mask,
+                            normalize=True,
+                        )
+                        valid_counts = variogram_pair_counts(
+                            target_mask, band_pairs
+                        )
+                        valid_frames = valid_counts > 0
+                        band_accum = accum["variogram"][band_name]
+                        for k in range(n_leads):
+                            active = valid_frames[:, k]
+                            if not bool(active.any().item()):
+                                continue
+                            band_accum["sums"][k] += float(
+                                scores[:, k][active].sum().item()
+                            )
+                            band_accum["counts"][k] += float(
+                                active.sum().item()
+                            )
 
             uncertainty_std = sample_fields.std(dim=0, unbiased=False)
             _accumulate_frame_metric(
@@ -979,6 +1413,89 @@ def main() -> None:
             args.strong_threshold
         )
         record["probabilistic_metrics"]["regional"] = regional_record
+    if args.analytic_regional:
+        record["probabilistic_metrics"]["regional_analytic"] = (
+            _finalize_analytic_regional_metrics(
+                analytic_sums,
+                analytic_pit_sums,
+                regional_scales,
+                analytic_categories,
+                n_leads,
+                coverage_levels=(0.5, 0.9),
+                pit_bins=int(args.analytic_pit_bins),
+                quantile_iterations=int(
+                    args.analytic_quantile_iterations
+                ),
+            )
+        )
+    if shuffle_seeds:
+        shuffle_record: dict[str, Any] = {
+            "description": (
+                "Evaluation-only per-pixel independent permutation of ensemble "
+                "members.  Pixel marginals are preserved; cross-pixel ensemble "
+                "correlations are destroyed.  This breaks all output spatial "
+                "dependence and is not a Global-Mist-only intervention."
+            ),
+            "permutation_seeds": shuffle_seeds,
+            "pixel_empirical_crps_max_abs_diff": {
+                str(value): shuffle_accum[value][
+                    "pixel_crps_max_abs_diff"
+                ]
+                for value in shuffle_seeds
+            },
+            "pixel_sample_mean_max_abs_diff": {
+                str(value): shuffle_accum[value][
+                    "pixel_sample_mean_max_abs_diff"
+                ]
+                for value in shuffle_seeds
+            },
+            "results": {},
+        }
+        for value in shuffle_seeds:
+            accum = shuffle_accum[value]
+            regional = _finalize_regional_metrics(
+                accum["regional"],
+                regional_scales,
+                ("full",),
+                n_leads,
+                coverage_levels=(0.5, 0.9),
+            )
+            variogram: dict[str, Any] = {}
+            for band_name, band_accum in accum["variogram"].items():
+                sums = band_accum["sums"]
+                counts = band_accum["counts"]
+                variogram[band_name] = {
+                    "distance": (
+                        variogram_band_distances[band_name]
+                        if band_name in variogram_band_distances
+                        else None
+                    ),
+                    "n_pairs": int(
+                        variogram_band_pairs[band_name].shape[0]
+                    ),
+                    "score": {
+                        "per_lead": [
+                            None
+                            if counts[k] <= 0
+                            else sums[k] / counts[k]
+                            for k in range(n_leads)
+                        ],
+                        "overall": (
+                            sum(sums) / sum(counts)
+                            if sum(counts) > 0
+                            else None
+                        ),
+                        "valid_frames": [int(c) for c in counts],
+                    },
+                }
+            shuffle_record["results"][str(value)] = {
+                "regional": regional,
+                "variogram_normalized": {
+                    "p": args.variogram_p,
+                    "bands": variogram,
+                },
+            }
+        record["probabilistic_metrics"]["shuffle_control"] = shuffle_record
     if args.reliability:
         coverage_record = record["probabilistic_metrics"]["coverage"]
         record["probabilistic_metrics"]["reliability"] = {

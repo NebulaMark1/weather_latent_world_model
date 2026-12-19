@@ -35,7 +35,8 @@ The staged compute/experiment plan is in
   val_total=0.04501, full-val MSE=507.09, CSI16=0.7472).  A scale-up Stage A
   pilot on the 1,254-event manifest completed (debug job 1304; best epoch 15,
   trainer val_total=0.04204, val MSE=0.006862, val MAE=0.035175; full-val
-  evaluator rerun pending).
+  evaluator MSE=450.47, MAE=9.086, CSI16=0.7688, versus 507.09/9.808/0.7472
+  for the 537-event pilot).
 - **Milestone 3 (Local Gaussian RSSM)**: local diagonal Gaussian prior/posterior
   and decoder logvar heads, analytic diagonal KL, masked Gaussian NLL, Stage A
   weight initialization, and trainer support are implemented.  CPU tests pass,
@@ -86,6 +87,8 @@ Adopted P0–P5 implementation plan and current status:
 [docs/P0_P5_PLAN.md](docs/P0_P5_PLAN.md).
 P0 multi-scale/intervention/variogram results:
 [docs/P0_RESULTS.md](docs/P0_RESULTS.md).
+Research questions (representation vs observation update):
+[docs/RESEARCH_VISION.md](docs/RESEARCH_VISION.md).
 
 ## Environment
 

@@ -124,7 +124,13 @@ def _plot_curves(
     records: list[tuple[Path, dict[str, Any]]],
     out_dir: Path,
 ) -> None:
-    for category in ("full", "valid_echo", "strong_echo"):
+    for category in (
+        "full",
+        "valid_echo",
+        "strong_echo",
+        "strong_echo_history",
+        "strong_echo_history_any",
+    ):
         values: dict[str, dict[str, list[tuple[int, float]]]] = {}
         for path, record in records:
             label = f"{path.parent.name}/{path.stem}"

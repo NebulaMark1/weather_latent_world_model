@@ -139,7 +139,7 @@ masked-region 实验来判断 global/local latent 是否真的能更新信息。
   - `scripts/evaluate_probabilistic.py --regional-metrics`
   - `scripts/summarize_regional.py`
   - `scripts/summarize_evaluations.py`
-- 当前测试：**72 个 pytest 通过**。
+- 当前测试：**77 个 pytest 通过**。
 
 以上结果均基于现有 B/C/C-no-loading checkpoint，未重新训练；且尚未做
 paired event-level bootstrap。P1 A2 和 P2/P3 的 masked/cross-region 实验仍是
