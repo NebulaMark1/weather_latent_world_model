@@ -7,6 +7,7 @@ C-no-loading original 完成、C-no-loading + regional 训练也已完成。新�
 最新的独立评价结果与当前未完成项见 `P1_STATUS_20261219.md`；其中
 C-no-loading regional 的独立评估（job 1378）已完成。完整的交互、跨模型、
 均值/不确定性和 spread-skill 分析见 `P1_FINAL_RESULTS.md`。
+P2.0 frozen-backbone shared-noise 结果见 `P2_0_RESULTS.md`。
 
 ## 1. A2 训练
 

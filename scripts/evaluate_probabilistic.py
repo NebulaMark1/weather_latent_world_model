@@ -18,6 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
+from sevir_hwlm.evaluation.shared_noise import (  # noqa: E402
+    combine_decoder_noise,
+    draw_shared_noise,
+    make_noise_generator,
+)
 from sevir_hwlm.losses.masked import per_frame_masked_mean  # noqa: E402
 from sevir_hwlm.metrics.deterministic import (  # noqa: E402
     finalize_regression_metrics,
@@ -641,8 +646,10 @@ def main() -> None:
     shared_noise_rho = float(args.shared_noise_rho)
     if not 0.0 <= shared_noise_rho <= 1.0:
         raise SystemExit("--shared-noise-rho must be in [0, 1]")
-    if shared_noise_rho > 0 and not use_a2:
-        raise SystemExit("--shared-noise-rho is only implemented for A2")
+    if shared_noise_rho > 0 and not (use_a2 or local_gaussian):
+        raise SystemExit(
+            "--shared-noise-rho requires a local/hierarchical or A2 model"
+        )
     if not local_gaussian and not use_a2:
         raise SystemExit(
             "probabilistic evaluation requires a local or hierarchical Gaussian model"
@@ -683,6 +690,11 @@ def main() -> None:
     torch.manual_seed(seed)
     if device.type == "cuda":
         torch.cuda.manual_seed_all(seed)
+    noise_generator = (
+        make_noise_generator(device, seed + 0x5EED)
+        if local_gaussian and not use_a2 and shared_noise_rho > 0
+        else None
+    )
     shuffle_seeds = list(
         dict.fromkeys(int(value) for value in args.ensemble_shuffle_seeds)
     )
@@ -959,6 +971,21 @@ def main() -> None:
                         math.sqrt(1.0 - shared_noise_rho) * epsilon
                         + math.sqrt(shared_noise_rho) * shared_noise
                     )
+                elif (
+                    local_gaussian
+                    and not use_a2
+                    and shared_noise_rho > 0
+                    and noise_generator is not None
+                ):
+                    shared_noise = draw_shared_noise(
+                        (*pred_mean.shape[:3], 1, 1),
+                        device=pred_mean.device,
+                        dtype=pred_mean.dtype,
+                        generator=noise_generator,
+                    )
+                    noise = combine_decoder_noise(
+                        epsilon, shared_noise, shared_noise_rho
+                    )
                 else:
                     noise = epsilon
                 sample_fields[sample] = pred_mean + torch.exp(
@@ -1150,6 +1177,24 @@ def main() -> None:
                                             args.analytic_quantile_iterations
                                         ),
                                     )
+                                )
+                            elif (
+                                local_gaussian
+                                and not use_a2
+                                and shared_noise_rho > 0
+                            ):
+                                stats = regional_analytic_mixture_metrics(
+                                    target,
+                                    component_means,
+                                    component_logvars,
+                                    analytic_mask,
+                                    scale,
+                                    rho=shared_noise_rho,
+                                    coverage_levels=(0.5, 0.9),
+                                    pit_bins=int(args.analytic_pit_bins),
+                                    quantile_iterations=int(
+                                        args.analytic_quantile_iterations
+                                    ),
                                 )
                             else:
                                 stats = regional_analytic_mixture_metrics(
@@ -1365,7 +1410,9 @@ def main() -> None:
         },
         "shared_noise": {
             "rho": shared_noise_rho,
-            "applied": bool(use_a2 and shared_noise_rho > 0),
+            "applied": bool(
+                (use_a2 or local_gaussian) and shared_noise_rho > 0
+            ),
         },
         "dropped_modalities": effective_drop,
         "missing_modality_fill": "zeros_normalized",

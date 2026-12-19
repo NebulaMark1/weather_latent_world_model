@@ -504,6 +504,7 @@ def regional_gaussian_mixture_moments(
     region_size: int,
     *,
     return_components: bool = False,
+    rho: float | None = None,
 ) -> dict[str, torch.Tensor]:
     """Region-mean mixture moments with latent/decoder variance decomposition.
 
@@ -514,6 +515,10 @@ def regional_gaussian_mixture_moments(
     * latent variance = Var_s(mean_i_in_R(component_mean_s_i))
     * decoder variance = mean_s(sum_i_in_R(component_variance_s_i) / N_R^2)
     * total variance = latent + decoder
+
+    When ``rho`` is provided, each component's decoder variance uses the
+    shared-noise formula
+    ``(1-rho) sum_i sigma_i^2 / N^2 + rho (sum_i sigma_i / N)^2``.
     """
     if component_means.shape != component_logvars.shape:
         raise ValueError("component means and logvars must have matching shapes")
@@ -521,6 +526,8 @@ def regional_gaussian_mixture_moments(
         raise ValueError("mixture must contain at least one component")
     if component_means.shape[1:] != mask.shape:
         raise ValueError("mask must match component leading/spatial dimensions")
+    if rho is not None and not 0.0 <= float(rho) <= 1.0:
+        raise ValueError("rho must be in [0, 1]")
     mask_expanded = mask.unsqueeze(0).expand_as(component_means)
     region_means, counts = regional_mean(
         component_means, mask_expanded, region_size
@@ -534,7 +541,23 @@ def regional_gaussian_mixture_moments(
     safe_counts = counts.clamp_min(1.0)
     mixture_mean = region_means.mean(dim=0)
     latent_variance = region_means.var(dim=0, unbiased=False)
-    component_vars = variance_sums / safe_counts.unsqueeze(0).pow(2)
+    independent_component_vars = (
+        variance_sums / safe_counts.unsqueeze(0).pow(2)
+    )
+    if rho is None:
+        component_vars = independent_component_vars
+    else:
+        sigma = torch.exp(0.5 * clamp_logvar(component_logvars.float()))
+        sigma_sums, _ = _region_sum_pool(
+            sigma,
+            mask_expanded,
+            region_size,
+        )
+        sigma_means = sigma_sums / safe_counts.unsqueeze(0)
+        component_vars = (
+            (1.0 - float(rho)) * independent_component_vars
+            + float(rho) * sigma_means.pow(2)
+        )
     decoder_variance = component_vars.mean(dim=0)
     total_variance = latent_variance + decoder_variance
     latent_fraction = torch.where(
@@ -799,6 +822,7 @@ def regional_analytic_mixture_metrics(
     mask: torch.Tensor,
     region_size: int,
     *,
+    rho: float | None = None,
     coverage_levels: tuple[float, ...] = (0.5, 0.9),
     pit_bins: int = 10,
     quantile_iterations: int = 60,
@@ -821,6 +845,7 @@ def regional_analytic_mixture_metrics(
         mask,
         region_size,
         return_components=True,
+        rho=rho,
     )
     target_region, counts = regional_mean(target, mask, region_size)
     return regional_analytic_from_moments(

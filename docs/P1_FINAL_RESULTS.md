@@ -2,7 +2,7 @@
 
 日期：2026-12-19 晚  
 状态：1344/1367/1368/1369/1370/1378 均已完成；本文件是当前 final analysis
-快照。
+快照。P2.0 frozen-backbone shared-noise 结果见 `P2_0_RESULTS.md`。
 
 所有独立结果均基于 `independent_eval_windows_one_per_event.csv` 的 146 个
 事件。4 个未来目标完全缺失的事件统一记为缺失，所有定量指标的有效事件数
@@ -252,3 +252,43 @@ global sampling 本身的价值。
    并未改善而 CRPS 改善，说明不能把区域分数收益全部归因于预测均值。
 6. 所有训练和评估任务已完成；`lambda_region` 未调整，没有启动 B、
    finite-mixture 或其他新架构训练。
+
+## 7. Signed composite 的 G 诊断（P2.0 补充）
+
+定义（对 3 个非均值方向 × 5 个尺度等权平均）：
+
+```text
+signed_composite_g =
+  signed_composite_analytic_mae - signed_composite_analytic_crps
+```
+
+`G` 表示相对于以预测均值为确定性预测的概率分数收益；它不能直接解释为
+协方差的因果贡献，因为 MAE 和 CRPS 都同时依赖均值误差和分布宽度。
+逐事件差值 5000 次 paired bootstrap：
+[p1_signed_composite_g_decomposition.csv](data/p1_signed_composite_g_decomposition.csv)。
+
+| comparison | metric | first mean | second mean | delta (first-second) | 95% CI |
+| --- | --- | ---: | ---: | ---: | --- |
+| C+regional - C original | MAE | 0.021379 | 0.021412 | -0.0000333 | [-0.0002193, 0.0001535] |
+| C+regional - C original | CRPS | 0.018830 | 0.018994 | -0.0001644 | [-0.0003413, 0.0000197] |
+| C+regional - C original | G | 0.0025493 | 0.0024181 | **+0.0001311** | [0.0001095, 0.0001540] |
+| C-no-loading regional - C-no-loading original | MAE | 0.019454 | 0.021506 | -0.0020524 | [-0.0023232, -0.0017230] |
+| C-no-loading regional - C-no-loading original | CRPS | 0.017034 | 0.019127 | -0.0020931 | [-0.0023452, -0.0018075] |
+| C-no-loading regional - C-no-loading original | G | 0.0024198 | 0.0023792 | +0.0000406 | [-0.0000211, 0.0001094] |
+| C-no-loading regional - A2 rho=0.5 | MAE | 0.019454 | 0.020275 | -0.0008215 | [-0.0009897, -0.0006298] |
+| C-no-loading regional - A2 rho=0.5 | CRPS | 0.017034 | 0.017334 | -0.0003000 | [-0.0004785, -0.0001121] |
+| C-no-loading regional - A2 rho=0.5 | G | 0.0024198 | 0.0029413 | **-0.0005215** | [-0.0005818, -0.0004588] |
+| C-no-loading regional - C+regional | MAE | 0.019454 | 0.021379 | -0.0019251 | [-0.0021926, -0.0016381] |
+| C-no-loading regional - C+regional | CRPS | 0.017034 | 0.018830 | -0.0017957 | [-0.0020376, -0.0015512] |
+| C-no-loading regional - C+regional | G | 0.0024198 | 0.0025493 | **-0.0001294** | [-0.0001895, -0.0000625] |
+
+解读：
+
+- C+regional 相对 C original 的 MAE/CRPS 点估计都改善，但各自 CI 跨 0；
+  G 的改善 CI 不跨 0，说明相对均值基线的概率分数收益有改善；仍不能据此
+  断言协方差估计变好。
+- C-no-loading regional 相对其 original 的 MAE 和 CRPS 同时显著下降，G 无
+  显著变化。
+- C-no-loading regional 相对 A2 rho=0.5 的 MAE/CRPS 更低，但 G 也更低，
+  说明 A2 相对均值的概率分数增益更高（部分来自更宽的预测分布）。
+- C-no-loading regional 相对 C+regional 的 G 更低，CI 不跨 0。

@@ -17,6 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
+from sevir_hwlm.evaluation.shared_noise import (  # noqa: E402
+    combine_decoder_noise,
+    draw_shared_noise,
+    make_noise_generator,
+)
 from sevir_hwlm.losses.masked import per_frame_masked_mean  # noqa: E402
 from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     ensemble_crps,
@@ -84,7 +89,7 @@ def main() -> None:
         "--shared-noise-rho",
         type=float,
         default=0.0,
-        help="A2 inference-only shared spatial-noise strength rho in [0,1]",
+        help="inference-only shared spatial-noise strength rho in [0,1]",
     )
     args = parser.parse_args()
 
@@ -101,8 +106,10 @@ def main() -> None:
     shared_noise_rho = float(args.shared_noise_rho)
     if not 0.0 <= shared_noise_rho <= 1.0:
         raise SystemExit("--shared-noise-rho must be in [0, 1]")
-    if shared_noise_rho > 0 and not use_a2:
-        raise SystemExit("--shared-noise-rho is only implemented for A2")
+    if shared_noise_rho > 0 and not (use_a2 or local_gaussian):
+        raise SystemExit(
+            "--shared-noise-rho requires a local/hierarchical or A2 model"
+        )
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
@@ -111,6 +118,11 @@ def main() -> None:
     torch.manual_seed(seed)
     if device.type == "cuda":
         torch.cuda.manual_seed_all(seed)
+    noise_generator = (
+        make_noise_generator(device, seed + 0x5EED)
+        if local_gaussian and not use_a2 and shared_noise_rho > 0
+        else None
+    )
 
     max_windows = args.max_windows
     if max_windows is None and not args.manifest_csv:
@@ -198,6 +210,21 @@ def main() -> None:
                         math.sqrt(1.0 - shared_noise_rho) * epsilon
                         + math.sqrt(shared_noise_rho) * shared_noise
                     )
+                elif (
+                    local_gaussian
+                    and not use_a2
+                    and shared_noise_rho > 0
+                    and noise_generator is not None
+                ):
+                    shared_noise = draw_shared_noise(
+                        (*pred_mean.shape[:3], 1, 1),
+                        device=pred_mean.device,
+                        dtype=pred_mean.dtype,
+                        generator=noise_generator,
+                    )
+                    noise = combine_decoder_noise(
+                        epsilon, shared_noise, shared_noise_rho
+                    )
                 else:
                     noise = epsilon
                 sample_fields[sample] = pred_mean + torch.exp(
@@ -282,6 +309,22 @@ def main() -> None:
                         target_mask,
                         scale,
                         shared_noise_rho,
+                        coverage_levels=(0.5, 0.9),
+                        pit_bins=10,
+                        quantile_iterations=60,
+                    )
+                elif (
+                    local_gaussian
+                    and not use_a2
+                    and shared_noise_rho > 0
+                ):
+                    analytic = regional_analytic_mixture_metrics(
+                        target,
+                        component_means,
+                        component_logvars,
+                        target_mask,
+                        scale,
+                        rho=shared_noise_rho,
                         coverage_levels=(0.5, 0.9),
                         pit_bins=10,
                         quantile_iterations=60,

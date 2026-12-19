@@ -4,6 +4,7 @@
 评价协议和稳定性发现。旧 128-window 结果仍保留为探索性结果。1344 完成后的
 独立事件结果和任务定义见 `P1_STATUS_20261219.md`，最终交互和跨模型结果见
 `P1_FINAL_RESULTS.md`；C-no-loading regional 的独立评估（job 1378）已完成。
+P2.0 shared-noise 结果见 `P2_0_RESULTS.md`。
 
 ## 1. Shared-noise 解析概率评价
 

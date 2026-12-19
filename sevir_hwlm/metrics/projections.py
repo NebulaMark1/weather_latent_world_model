@@ -103,9 +103,9 @@ def projection_moments(
     """Compute target/component projection moments.
 
     Returns ``(target_projection, component_projections,
-    component_projection_vars, valid)``.  For A2 shared noise, pass
-    ``rho``; the projection variance then uses the analytic shared-noise
-    formula instead of independent conditional variance.
+    component_projection_vars, valid)``.  For shared noise, pass
+    ``rho``; each component's projection variance then uses the analytic
+    shared-noise formula instead of independent conditional variance.
     """
     if target.shape != target_mask.shape:
         raise ValueError("target and mask shapes differ")
@@ -193,7 +193,6 @@ def projection_moments(
                 )
         component_projections.append(projection_s)
         component_projections_var.append(var_s)
-    # A2 is expected to have one component; C models never pass rho.
     return (
         target_proj,
         torch.stack(component_projections, dim=0),

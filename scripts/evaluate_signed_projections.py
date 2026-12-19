@@ -75,8 +75,10 @@ def main() -> None:
     rho = float(args.shared_noise_rho)
     if not 0.0 <= rho <= 1.0:
         raise SystemExit("--shared-noise-rho must be in [0, 1]")
-    if rho > 0 and not use_a2:
-        raise SystemExit("--shared-noise-rho is only implemented for A2")
+    if rho > 0 and not (use_a2 or local_gaussian):
+        raise SystemExit(
+            "--shared-noise-rho requires a local/hierarchical or A2 model"
+        )
     if not 0.0 < args.center_fraction <= 1.0:
         raise SystemExit("--center-fraction must be in (0,1]")
 
@@ -189,7 +191,11 @@ def main() -> None:
                             component_logvars_tensor,
                             scale,
                             projection,
-                            rho=rho if use_a2 and rho > 0 else None,
+                            rho=(
+                                rho
+                                if (use_a2 or local_gaussian) and rho > 0
+                                else None
+                            ),
                             center_fraction=float(args.center_fraction),
                         )
                     )

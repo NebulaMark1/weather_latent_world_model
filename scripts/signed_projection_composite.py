@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Add the pre-defined equal-weight signed-projection CRPS composite."""
+"""Add equal-weight signed-projection CRPS, MAE, and G diagnostics."""
 
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ PROJECTIONS = (
     "center_minus_surround",
 )
 SCALES = (8, 16, 32, 64, 128)
-COMPOSITE_KEY = "signed_composite_analytic_crps"
+COMPOSITE_CRPS_KEY = "signed_composite_analytic_crps"
+COMPOSITE_MAE_KEY = "signed_composite_analytic_mae"
+COMPOSITE_G_KEY = "signed_composite_g"
 
 
 def _read(path: Path) -> list[dict]:
@@ -49,34 +51,45 @@ def main() -> None:
     parser.add_argument("--summary-json", required=True)
     args = parser.parse_args()
     rows = _read(Path(args.input))
-    required = [
+    required_crps = [
         f"{projection}_r{scale}_analytic_crps"
         for projection in PROJECTIONS
         for scale in SCALES
     ]
+    required_mae = [
+        f"{projection}_r{scale}_analytic_mae"
+        for projection in PROJECTIONS
+        for scale in SCALES
+    ]
+    required_all = required_crps + required_mae
     missing_by_event = {}
     output_rows = []
     for row in rows:
-        available = []
         missing = []
-        for key in required:
+        for key in required_all:
             value = row.get(key)
-            if (
+            if not (
                 isinstance(value, (int, float))
                 and not isinstance(value, bool)
                 and math.isfinite(float(value))
             ):
-                available.append(key)
-            else:
                 missing.append(key)
         if missing:
             missing_by_event[row["event_id"]] = missing
-            row[COMPOSITE_KEY] = None
+            row[COMPOSITE_CRPS_KEY] = None
+            row[COMPOSITE_MAE_KEY] = None
+            row[COMPOSITE_G_KEY] = None
             row["signed_composite_missing_components"] = missing
         else:
-            row[COMPOSITE_KEY] = sum(
-                float(row[key]) for key in required
-            ) / float(len(required))
+            row[COMPOSITE_CRPS_KEY] = sum(
+                float(row[key]) for key in required_crps
+            ) / float(len(required_crps))
+            row[COMPOSITE_MAE_KEY] = sum(
+                float(row[key]) for key in required_mae
+            ) / float(len(required_mae))
+            row[COMPOSITE_G_KEY] = (
+                row[COMPOSITE_MAE_KEY] - row[COMPOSITE_CRPS_KEY]
+            )
             row["signed_composite_missing_components"] = []
         output_rows.append(row)
     out_path = Path(args.output)
@@ -87,11 +100,15 @@ def main() -> None:
     summary = {
         "input": args.input,
         "output": args.output,
-        "composite_key": COMPOSITE_KEY,
+        "composite_keys": {
+            "crps": COMPOSITE_CRPS_KEY,
+            "mae": COMPOSITE_MAE_KEY,
+            "g": COMPOSITE_G_KEY,
+        },
         "definition": (
-            "equal-weight mean of analytic CRPS over "
+            "equal-weight mean over "
             "left_minus_right/top_minus_bottom/center_minus_surround "
-            "and scales [8,16,32,64,128]"
+            "and scales [8,16,32,64,128]; G = composite MAE - composite CRPS"
         ),
         "n_events": len(output_rows),
         "n_events_with_complete_components": len(output_rows)

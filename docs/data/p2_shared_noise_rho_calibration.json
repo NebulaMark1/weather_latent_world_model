@@ -1,0 +1,81 @@
+{
+  "selection_criterion": "minimum equal-weight mean analytic regional CRPS over scales [8, 32, 64]",
+  "checkpoint": "outputs/cnoload-region-u-mc2-scale1254-b2-v1/best.pt",
+  "manifest_csv": "outputs/p2-diagnostics/calibration/calibration_windows_one_per_event_valid.csv",
+  "mc_samples": 20,
+  "n_windows": 71,
+  "selected": {
+    "rho": 0.25,
+    "analytic_crps_r8": 0.0271270221001849,
+    "analytic_crps_r32": 0.01991050529561491,
+    "analytic_crps_r64": 0.016299661078069787,
+    "mean_analytic_crps": 0.021112396157956532,
+    "n_windows": 71
+  },
+  "candidates": [
+    {
+      "rho": 0.25,
+      "analytic_crps_r8": 0.0271270221001849,
+      "analytic_crps_r32": 0.01991050529561491,
+      "analytic_crps_r64": 0.016299661078069787,
+      "mean_analytic_crps": 0.021112396157956532,
+      "n_windows": 71
+    },
+    {
+      "rho": 0.5,
+      "analytic_crps_r8": 0.02655849243393925,
+      "analytic_crps_r32": 0.02012655375684638,
+      "analytic_crps_r64": 0.017050324472848138,
+      "mean_analytic_crps": 0.021245123554544592,
+      "n_windows": 71
+    },
+    {
+      "rho": 0.1,
+      "analytic_crps_r8": 0.028405543205383237,
+      "analytic_crps_r32": 0.020581265077334245,
+      "analytic_crps_r64": 0.01641515187744671,
+      "mean_analytic_crps": 0.021800653386721398,
+      "n_windows": 71
+    },
+    {
+      "rho": 0.05,
+      "analytic_crps_r8": 0.02933483339674889,
+      "analytic_crps_r32": 0.021363427264235214,
+      "analytic_crps_r64": 0.01693002091492506,
+      "mean_analytic_crps": 0.022542760525303056,
+      "n_windows": 71
+    },
+    {
+      "rho": 0.025,
+      "analytic_crps_r8": 0.030053950274216337,
+      "analytic_crps_r32": 0.022128457672274025,
+      "analytic_crps_r64": 0.01755401424181108,
+      "mean_analytic_crps": 0.023245474062767144,
+      "n_windows": 71
+    },
+    {
+      "rho": 0.01,
+      "analytic_crps_r8": 0.03065038780113087,
+      "analytic_crps_r32": 0.022926327700247117,
+      "analytic_crps_r64": 0.018306449901634273,
+      "mean_analytic_crps": 0.02396105513433742,
+      "n_windows": 71
+    },
+    {
+      "rho": 0.001,
+      "analytic_crps_r8": 0.03111522288030648,
+      "analytic_crps_r32": 0.023785543781853716,
+      "analytic_crps_r64": 0.019278512222009266,
+      "mean_analytic_crps": 0.024726426294723155,
+      "n_windows": 71
+    },
+    {
+      "rho": 0.0,
+      "analytic_crps_r8": 0.031174289793372324,
+      "analytic_crps_r32": 0.02393604468286761,
+      "analytic_crps_r64": 0.01948971094643564,
+      "mean_analytic_crps": 0.02486668180755852,
+      "n_windows": 71
+    }
+  ]
+}
