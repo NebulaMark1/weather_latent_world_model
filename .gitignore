@@ -27,3 +27,7 @@ slurm/
 .vscode/
 .idea/
 .DS_Store
+
+# Slurm logs
+/slurm-*.out
+/slurm-*.err

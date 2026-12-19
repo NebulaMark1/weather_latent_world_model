@@ -1,0 +1,188 @@
+# P1 评价与诊断基础设施（2026-12-19 审查后）
+
+当前 1343/1344/1356 按要求继续执行；本文件记录在等待训练结果期间完成的
+evaluation/diagnostic 修复、评价协议和初步稳定性发现。旧 128-window 结果
+仍保留为探索性结果。
+
+## 1. Shared-noise 解析概率评价
+
+### 1.1 实现
+
+对 A2 且 `shared_noise_rho > 0`，`evaluate_probabilistic.py` 不再用
+independent conditional variance。区域均值分布为 Gaussian：
+
+```text
+mu_R = sum_i mu_i / N
+var_R = (1-rho) * sum_i sigma_i^2 / N^2
+      + rho * (sum_i sigma_i)^2 / N^2
+```
+
+并对该 Gaussian 区域分布计算：
+
+- analytic CRPS / NLL；
+- analytic coverage 0.5 / 0.9；
+- analytic interval width；
+- PIT histogram；
+- analytic predictive variance；
+- analytic predictive MSE / MAE；
+- analytic spread-skill ratio。
+
+`analytic_spread_skill_ratio` 使用
+`sqrt(mean(analytic_predictive_variance)) /
+sqrt(mean(analytic_squared_error))`。原有 empirical 指标仍保留。
+
+### 1.2 单元测试
+
+新增测试覆盖：
+
+- shared-noise analytic 在 rho=0 与 independent A2/mixture 结果一致；
+- rho=1 的解析区域方差满足 `(sum sigma / N)^2`；
+- Monte Carlo 区域方差随样本数收敛到解析方差；
+- 单像素边际分布在所有 rho 下不变（pixel region 方差恒为 sigma^2）。
+
+CPU smoke：A2 1-window shared-noise analytic 区域指标可正常输出。
+
+## 2. 独立评价事件子集
+
+脚本：`scripts/build_eval_subsets.py`；结果：`outputs/p1-diagnostics/eval_subsets/`。
+
+selection subset 按训练时
+`SEVIRWindowDataset(max_windows=256, seed=0)` 的同一 pandas sample 复现；
+selection events 取其中出现过的所有 event，并把它们整体排除出 calibration 和
+independent events。剩余事件按 seed=0 固定随机划分：前 1/3 为 calibration，
+后 2/3 为 independent。
+
+| subset | events | windows | 用途 |
+| --- | ---: | ---: | --- |
+| selection | 213 | 256（实际训练选择用） | 不用于新评价 |
+| calibration | 72 | 216；one-per-event 72 | rho 选择 |
+| independent eval | 146 | 438；one-per-event 146 | 最终固定评价 |
+
+交集审计：
+
+- selection ∩ calibration events = 0；
+- selection ∩ independent events = 0；
+- calibration ∩ independent events = 0；
+- 旧 128-window 子集的 114 个 event 全部落入 selection events，128/128
+  windows 也与 selection windows 重叠，因此旧结果仅作探索性。
+
+实际的 window_id/event_id 均保存于该目录；`calibration_windows_one_per_event.csv`
+和 `independent_eval_windows_one_per_event.csv` 用于后续控制计算量、按 event
+聚合的正式评价。旧 128-window 之外的全量窗口清单也保留。
+
+## 3. Signed spatial projection
+
+实现：`sevir_hwlm/metrics/projections.py`、`scripts/evaluate_signed_projections.py`。
+
+方向：
+
+1. `mean`
+2. `left_minus_right`
+3. `top_minus_bottom`
+4. `center_minus_surround`（center 为 tile 的中央 50% rows/cols）
+
+差值投影的正负区域分别按有效像素数归一化，正值权重和 +1、负值权重和 -1；
+任一必要区域无有效像素则跳过。支持 scales = [8, 16, 32, 64, 128]。
+
+对每个 rollout 计算 projection mean 和 conditional variance；对 A2 shared
+noise 使用解析形式：
+
+```text
+projection_var =
+    (1-rho) * sum_i(w_i^2 sigma_i^2)
+    + rho * (sum_i(w_i sigma_i))^2
+```
+
+用已有 Gaussian mixture analytic 函数计算 CRPS、coverage、interval width、
+PIT、predictive variance、spread-skill、MSE/MAE。计划评估：
+
+- A2；A2 shared noise（calibration 选定 rho）；
+- C original；C + regional U-CRPS；
+- C-no-loading original；C-no-loading + regional U-CRPS；
+- C global_mean_only intervention。
+
+目前完成实现与 A2 CPU smoke；正式独立事件结果待 C-no-loading 与 rho 选择完成。
+
+## 4. C 训练稳定性诊断
+
+### 4.1 Trainer 记录修复
+
+已修改 `WorldTrainer` 的 AMP step 语义：
+
+- `global_step`/scheduler 只在有效 optimizer update 时推进；
+- `batches_done`/`batches_read_total` 单独记录读取 batch 数；
+- 新增 `skipped_optimizer_steps_total`、`nonfinite_grad_steps_total`；
+- 每个 epoch 记录 `optimizer_updates_epoch`、`batches_read_epoch`、
+  `skipped_optimizer_steps_epoch`、`nonfinite_grad_steps_epoch`、
+  `grad_norm_finite_mean`、`scaler_scale`。
+
+同时新增 validation `region_crps` / `region_crps_r*`（full-region analytic
+Gaussian-mixture CRPS，scales 默认 [8,32,64]），并单独保存
+`best_region.pt` 和 `best_region_metric/epoch`；主模型选择仍按原 NLL 协议，
+`best_region.pt` 仅作诊断性对照。
+
+现有 C 任务是旧 trainer 启动的，因此它们的 exact AMP skipped-step 历史无法
+恢复；但 checkpoint scaler state、日志 gradient spikes 和 validation 曲线可
+用于诊断。新训练任务将自动记录上述字段。
+
+### 4.2 初步观察
+
+从现有 C original/regional 日志与 checkpoint：
+
+- 两者都 best epoch=2、epoch8 early stop；训练 NLL 继续下降，但 validation
+  NLL 强烈波动（如 C original epoch4 val NLL ≈ -0.69，epoch6 ≈ -2.36）；
+- C original/regional 的 AMP scaler 从 best checkpoint 的 512 降到 latest
+  checkpoint 的 64；C-no-loading original 的 scaler 约 128；说明启用 global
+  loading 的 C 训练发生了多次 AMP backoff/不稳定；
+- C original best→latest 的 pred_logvar 下钳位比例从约 0.81% 升到约 5.15%，
+  latent variance 均值约从 4.7e-5 降到 2.6e-5；best epoch 后的 val 退化不是
+  单纯“模型没有学到”，而与优化/缩放不稳定和概率分布漂移同时出现；
+- C regional best→latest 的 pred_logvar 下钳位比例从 0% 升到约 3.9%，
+  decoder variance 从约 0.0056 升到 0.0121，scaler 也从 512 降到 64；
+- C-no-loading original 的 validation NLL 目前优于 C original（best 约
+  -2.63 vs -2.40），但这只是当前早期运行的观察，需在完整独立事件评价后
+  判断。
+
+### 4.3 lambda_region 梯度量级
+
+脚本：`scripts/diagnose_lambda_gradients.py`。固定一个 calibration window、
+MC=2、scales=[8] 的 C original best 初步结果：
+
+| module group | regional / forecast grad norm ratio | cosine |
+| --- | ---: | ---: |
+| global prior | 0.039 | -0.49 |
+| global posterior | 0.049 | 0.56 |
+| loading prior | 0.030 | 0.72 |
+| loading posterior | 0.034 | 0.72 |
+| local mean | 0.028 | 0.64 |
+| local logvar | 0.044 | 0.29 |
+| decoder mean | 0.022 | 0.995 |
+| decoder logvar | 0.018 | 0.79 |
+
+因此在 `lambda_region=1.0` 下，regional loss 对大多数模块的 gradient norm 只有
+forecast NLL 的约 2–5%；虽然方向大体为正相关，但权重偏小。这是 C+regional
+在 128-window 探索结果中只出现有限改善的一个潜在原因。后续受控实验应把
+lambda_region 提高约一个数量级（具体值仍需基于独立事件结果稳定性和梯度
+审计确定），而不是继续用 1.0 直接扩大训练。
+
+## 5. Interaction bootstrap
+
+新增脚本 `scripts/interaction_event_bootstrap.py`，按 event_id 对齐四个
+event-metric JSONL：
+
+```text
+interaction = (C_region - C_original) - (Noload_region - Noload_original)
+```
+
+对每个指标做 5000 次 paired event bootstrap，输出 interaction mean 和 95% CI。
+需要等 C-no-loading regional 完成，并对四个模型在同一个独立事件 manifest 上
+生成 event metrics 后运行。
+
+## 6. Pending evaluation plan
+
+1. calibration events（one window/event）上运行 A2 rho 网格；
+2. 在 independent events（one window/event）上固定最终 rho，运行 A2/A2-shared
+   和 C/C-no-loading 的 event metrics、signed projections；
+3. C global_mean_only intervention；
+4. paired event-level interaction bootstrap；
+5. 收集 1344 完成后更新 P1_RESULTS.md。

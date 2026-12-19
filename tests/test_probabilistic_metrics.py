@@ -18,6 +18,7 @@ from sevir_hwlm.metrics.probabilistic import (
     mixture_variance_decomposition,
     pearson_from_sums,
     regional_analytic_mixture_metrics,
+    regional_analytic_shared_noise_metrics,
     regional_gaussian_mixture_moments,
     regional_mean,
     regional_mixture_metrics,
@@ -452,4 +453,83 @@ def test_regional_shared_noise_variance_matches_analytic_formula() -> None:
     )
     assert torch.allclose(
         independent_region, torch.full_like(independent_region, 0.25)
+    )
+    _, shared_only, _ = regional_shared_noise_variance(
+        mean, logvar, mask, 2, rho=1.0
+    )
+    assert torch.allclose(shared_only, torch.ones_like(shared_only))
+    # A one-pixel region has the same marginal variance for every rho.
+    for rho in (0.0, 0.1, 0.5, 1.0):
+        _, pixel_variance, _ = regional_shared_noise_variance(
+            mean, logvar, mask, 1, rho=rho
+        )
+        assert torch.allclose(pixel_variance, torch.ones_like(pixel_variance))
+
+
+def test_shared_noise_analytic_rho0_matches_independent_gaussian() -> None:
+    torch.manual_seed(0)
+    target = torch.randn(1, 2, 1, 8, 8)
+    mean = torch.randn(1, 2, 1, 8, 8)
+    logvar = torch.randn(1, 2, 1, 8, 8) - 1.0
+    mask = torch.ones_like(target, dtype=torch.bool)
+    shared = regional_analytic_shared_noise_metrics(
+        target, mean, logvar, mask, 2, 0.0
+    )
+    independent = regional_analytic_mixture_metrics(
+        target, mean.unsqueeze(0), logvar.unsqueeze(0), mask, 2
+    )
+    for key in (
+        "analytic_nll",
+        "analytic_crps",
+        "analytic_coverage_0.5",
+        "analytic_coverage_0.9",
+        "analytic_interval_width_0.5",
+        "analytic_interval_width_0.9",
+        "analytic_predictive_variance",
+        "analytic_squared_error",
+        "pit_hist",
+    ):
+        assert torch.allclose(
+            torch.as_tensor(shared[key], dtype=torch.float64),
+            torch.as_tensor(independent[key], dtype=torch.float64),
+            atol=1e-6,
+        )
+
+
+def test_shared_noise_analytic_rho1_predictive_variance_theory() -> None:
+    target = torch.ones(1, 1, 1, 8, 8)
+    mean = torch.zeros_like(target)
+    logvar = torch.zeros_like(target)
+    mask = torch.ones_like(target, dtype=torch.bool)
+    out = regional_analytic_shared_noise_metrics(
+        target, mean, logvar, mask, 2, 1.0
+    )
+    # sigma=1, N=4 => (sum sigma / N)^2 = 1 per region.
+    assert out["n_regions"] == [16]
+    assert abs(out["analytic_predictive_variance"][0] - 16.0) < 1e-5
+
+
+def test_shared_noise_mc_region_variance_converges() -> None:
+    torch.manual_seed(0)
+    mean = torch.zeros(1, 1, 1, 4, 4)
+    logvar = torch.linspace(-1.0, 1.0, 16).reshape(1, 1, 1, 4, 4)
+    mask = torch.ones_like(mean, dtype=torch.bool)
+    rho = 0.25
+    _, analytic_var, _ = regional_shared_noise_variance(
+        mean, logvar, mask, 2, rho
+    )
+    sigma = torch.exp(0.5 * logvar)
+    n_members = 50000
+    epsilon = torch.randn(n_members, 1, 1, 4, 4)
+    shared = torch.randn(n_members, 1, 1, 1, 1)
+    samples = mean + sigma * (
+        math.sqrt(1.0 - rho) * epsilon
+        + math.sqrt(rho) * shared
+    )
+    region_means = torch.nn.functional.avg_pool2d(
+        samples.reshape(n_members, 1, 4, 4), kernel_size=2, stride=2
+    )
+    empirical_var = region_means.reshape(n_members, 4).var(dim=0)
+    assert torch.allclose(
+        empirical_var, analytic_var.reshape(-1), rtol=0.05, atol=5e-4
     )

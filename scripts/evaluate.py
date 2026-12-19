@@ -39,6 +39,11 @@ def main() -> None:
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--split", default="val", choices=["train", "val", "test"])
     parser.add_argument("--max-windows", type=int, default=None)
+    parser.add_argument(
+        "--manifest-csv",
+        default=None,
+        help="optional window manifest CSV (e.g. independent event subset)",
+    )
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--num-workers", type=int, default=None)
     parser.add_argument("--device", default=None)
@@ -79,7 +84,11 @@ def main() -> None:
         torch.cuda.manual_seed_all(seed)
 
     dataset = create_dataset(
-        cfg, args.split, max_windows=args.max_windows, seed=seed
+        cfg,
+        args.split,
+        max_windows=args.max_windows,
+        manifest_path=args.manifest_csv,
+        seed=seed,
     )
     if len(dataset) == 0:
         raise SystemExit(f"split {args.split!r} is empty")

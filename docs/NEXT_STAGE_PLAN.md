@@ -16,7 +16,7 @@ P1 初始 A2 结果见 [P1_RESULTS.md](P1_RESULTS.md)。
 
 ## 1. 当前事实与判断
 
-- 工程链路（数据、模型、训练/恢复、概率评估、消融）已经实现，当前 86 个
+- 工程链路（数据、模型、训练/恢复、概率评估、消融）已经实现，当前 91 个
   pytest 通过。
 - 2018 random train / 2019 storm val 的 staged pilot 中：
   - Stage A（确定性多模态）点预测最好；

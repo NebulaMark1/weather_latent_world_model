@@ -196,6 +196,7 @@ def _config(tmp_path: Path, config_name: str = "deterministic.yaml") -> dict:
             "amp": False,
             "max_train_windows": None,
             "max_val_windows": None,
+            "regional_selection_scales": [4, 8],
         }
     )
     return cfg
@@ -288,6 +289,9 @@ def test_a2_trainer_smoke(tmp_path, monkeypatch) -> None:
     line = json.loads((out_dir / "metrics.jsonl").read_text().splitlines()[0])
     assert "val_forecast_crps" in line
     assert "val_forecast_nll" in line
+    assert "val_region_crps" in line
+    assert "best_region_epoch" in line
+    assert (out_dir / "best_region.pt").exists()
     assert not any(key.startswith("val_kl_") for key in line)
 
 

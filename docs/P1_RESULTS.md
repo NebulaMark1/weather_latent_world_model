@@ -1,7 +1,9 @@
 # P1 初始结果：A2 Gaussian baseline
 
 更新日期：2026-12-19。P0 扩展已停止；本文件记录 P1/P1.5 的首个新训练结果。
-当前仅 A2 完成训练和评估；C/C-no-loading 训练仍在进行，不能做最终模型比较。
+当前 A2 完成；C original 与 C+regional 完成（旧 128-window 结果仍仅探索性）；
+C-no-loading original 完成、C-no-loading + regional 仍在运行。新的独立事件评价协议
+见 `P1_DIAGNOSTICS.md`，不能用旧 128-window 结果做最终比较。
 
 ## 1. A2 训练
 
@@ -37,9 +39,12 @@
 A2 的中心点指标比 Stage A 差；这不是“Gaussian decoder 自动改善预测”的证据。
 A2 增加了逐像素条件不确定性，但没有 global/local latent 空间相关结构。
 
-## 3. A2 在 P0.4 同一 128-window 子集上的结果
+## 3. A2 在 P0.4 同一 128-window 子集上的结果（探索性）
 
 命令沿用 P0.4：MC=20、batch=2、seed=0、`--analytic-regional`。
+该 128-window 子集与 256-window checkpoint selection 子集重叠
+（旧 128 的 114 个 event 全部落入 selection events），因此只用于与历史记录
+对照，不作为最终评价。
 
 | model | MSE | MAE | mixture NLL | ensemble CRPS | r=64 analytic cov90 | r=64 spread-skill | r=64 interval width |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -63,18 +68,16 @@ A2 增加了逐像素条件不确定性，但没有 global/local latent 空间�
 ## 4. P1.5 / P1.6 当前状态
 
 - P1.5：U-statistic Gaussian-mixture CRPS、MC trainer 和 multi-scale regional
-  loss 已实现并通过单元测试；C/C-no-loading 的首轮训练正在 background 运行。
+  loss 已实现并通过单元测试。
 - MC=2、batch=4 的 C/C-no-loading 首轮训练在 31.4 GB GPU 上 OOM；已改为
   batch=2 重新提交。该 batch 差异是当前训练预算匹配的限制，需在结果中明确。
-- batch=2 的 C baseline 在第一个 epoch 出现过一次 `grad=inf`（batch 250），
-  随后恢复到有限值，未出现 loss=NaN；regional 任务目前没有该问题。该 spike
-  需在训练完成后复查，并作为 P1.5 稳定性记录的一部分。
-- 当前 C/C-no-loading 训练每 epoch 约 17 分钟量级，background 任务可能被抢占；
-  首轮结果需要数小时量级才能齐备。
+- C original / C+regional 都 early stop 于 epoch 8，best epoch=2；C-no-loading
+  original 完成于 epoch 9，best epoch=3；C-no-loading+regional 仍在运行
+  （best epoch 9 左右，val NLL 约 -2.75）。
 - P1.6：`--shared-noise-rho`、shared-noise 采样和解析
-  `regional_shared_noise_variance` 已实现；128-window rho 网格任务已提交，
-  尚无结果。
-- B、C-no-loading、C + regional U-CRPS 的最终结果以及 P1.5 对照仍待训练完成。
+  `regional_shared_noise_variance` 已实现；修正后的 128-window rho 网格已完成
+  （见 4.1）；新的独立/校准事件评价待运行。
+- B、finite-mixture、A2+regional 以及 P1.5 的独立评价尚未完成。
 
 ### 4.1 P1.6 shared-noise 修正结果（A2，128 windows）
 
@@ -107,11 +110,25 @@ r=64 full-region：
 - C original：epoch 2 best（val NLL -2.4012），epoch 8 early stop；
 - C + regional U-CRPS：epoch 2 best（val NLL -2.3552），epoch 8 early stop；
   train region loss 约 0.06–0.07；
-- 两者目前差距不足以判断 regional loss 有效；需要 128-window regional
-  评估。C 训练存在明显梯度尖峰和较高 val NLL 波动。
-- C-no-loading original/regional 仍在运行：当前 best 分别约为 epoch 3
-  （val NLL -2.6317）与 epoch 5（val NLL -2.58）；本轮尚未结束。
-- C original/regional 的 128-window regional 评估已启动（job 1356）。
+- C 训练存在明显梯度尖峰、较高 val NLL 波动和 AMP scaler backoff；
+  具体见 `P1_DIAGNOSTICS.md`。
+- C-no-loading original 已完成：epoch 3 best（val NLL -2.6317），epoch 9
+  early stop。
+- C-no-loading + regional 仍在运行，best 约 epoch 9（val NLL -2.75），尚不能
+  下结论。
+
+### 4.3 C original / C+regional 的旧 128-window 探索性结果
+
+同一旧 128-window、MC=20：
+
+| model | MSE | mixture NLL | ensemble CRPS | r=64 coverage | r=64 analytic coverage | r=64 analytic CRPS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| C original | 497.54 | -2.4663 | 0.03653 | 0.1123 | 0.1255 | 0.02353 |
+| C + regional | 475.78 | -2.4467 | 0.03631 | 0.1942 | 0.2187 | 0.01961 |
+
+C+regional 在该探索性子集上改善了 MSE、r=64 coverage 和区域 CRPS，但 mixture
+NLL 略差；这不能替代独立事件评价，且 lambda_region 的梯度贡献可能偏小
+（见 `P1_DIAGNOSTICS.md`）。
 
 ## 5. 结论与下一步
 
@@ -121,5 +138,5 @@ r=64 full-region：
    是必要的下一步，而不是可选增强。
 3. 需要等 C 模型完成同数据训练后，再判断 A2/C 相对关系；当前不将旧 P0
    checkpoint 的对比作为最终结论。
-4. 下一步：收集 C/C-no-loading 轮次，运行 A2 shared-noise rho 网格，
-   然后按相同协议补充 B、finite-mixture 和 A2+regional Gaussian。
+4. 下一步：先完成独立事件评价、signed projection、稳定性诊断和 C-no-loading
+   收尾；在结果齐备前暂缓 B/finite-mixture/大规模超参训练。

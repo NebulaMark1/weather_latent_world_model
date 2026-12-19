@@ -59,6 +59,8 @@
   differentiable Gaussian-mixture CRPS；不使用 `.item()` 聚合。
 - A2 regional loss 使用单 Gaussian 解析 CRPS（S=1），不重复 backbone。
 - 训练日志新增 `region_loss` 与各尺度 `region_loss_r*`。
+- validation 新增 regional CRPS 与 `best_region.pt` 辅助 checkpoint；主选择仍
+  保持原 NLL 协议。
 - 第一批配置：
   - `pilot_a2_gaussian_region.yaml`
   - `pilot_c_mc2.yaml` / `pilot_c_region_u_mc2.yaml` /
@@ -110,15 +112,15 @@ training seed 与 latent MC 误差。
 - C + regional U-CRPS（MC=2）：`outputs/c-region-u-mc2-scale1254-b2-v1/`，
   batch=2 background 已 early-stop（best epoch 2）；
 - C-no-loading original（MC=2）：`outputs/cnoload-mc2-scale1254-b2-v1/`，
-  batch=2 background 排队（job 1343）；
+  batch=2 background 已完成（epoch 9 early stop，best epoch 3）；
 - C-no-loading + regional U-CRPS（MC=2）：
   `outputs/cnoload-region-u-mc2-scale1254-b2-v1/`，batch=2 background
-  排队（job 1344）；
+  运行中（job 1344）；
 - 之前 batch=4 的 C/C-no-loading MC=2 任务在 31.4 GB GPU 上 OOM；
   batch 差异是当前训练预算匹配的限制，后续需要 gradient accumulation 或
   更省内存的 regional loss 实现来对齐有效 batch size；
-- 128-window regional 评估 job 1356 已启动，用于比较 C original 与
-  C + regional U-CRPS；
+- 128-window regional 探索性评估 job 1356 已完成，用于比较 C original 与
+  C + regional U-CRPS；新独立事件评价协议见 `P1_DIAGNOSTICS.md`；
 - B / finite-mixture / A2+regional 尚未提交。
 
 ## P1.6：Shared-noise inference-only control
@@ -139,6 +141,8 @@ helper；128-window rho 网格已完成（job 1346）。修正后的 shared-nois
 A2 r=64 coverage 从 0.059（rho=0）
 提升到 0.878（rho=0.25），regional CRPS 0.0190→0.0152，pixel MSE 不变；
 详见 `P1_RESULTS.md` 的 4.1 节。
+共享噪声解析路径、独立事件子集、signed projection 和 C 稳定性诊断见
+`P1_DIAGNOSTICS.md`。
 
 ## P2 / P3
 

@@ -30,6 +30,7 @@ from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     gaussian_crps,
     pearson_from_sums,
     regional_analytic_mixture_metrics,
+    regional_analytic_shared_noise_metrics,
     regional_mixture_metrics,
     shuffle_ensemble_spatially,
     variogram_score,
@@ -277,7 +278,13 @@ def _finalize_analytic_regional_metrics(
             if sums is None:
                 sums = {
                     name: [0.0] * n_leads
-                    for name in ("analytic_nll", "analytic_crps")
+                    for name in (
+                        "analytic_nll",
+                        "analytic_crps",
+                        "analytic_predictive_variance",
+                        "analytic_squared_error",
+                        "analytic_absolute_error",
+                    )
                 }
                 sums["n_regions"] = [0.0] * n_leads
                 for level in coverage_levels:
@@ -301,6 +308,26 @@ def _finalize_analytic_regional_metrics(
                         per_lead[name].append(None)
                     else:
                         per_lead[name].append(values[k] / count)
+            variance_sums = sums.get(
+                "analytic_predictive_variance", [0.0] * n_leads
+            )
+            squared_sums = sums.get(
+                "analytic_squared_error", [0.0] * n_leads
+            )
+            per_lead["analytic_spread_skill_ratio"] = []
+            for k in range(n_leads):
+                count = n_regions[k]
+                if (
+                    count > 0
+                    and variance_sums[k] >= 0
+                    and squared_sums[k] > 0
+                ):
+                    per_lead["analytic_spread_skill_ratio"].append(
+                        math.sqrt(variance_sums[k] / count)
+                        / math.sqrt(squared_sums[k] / count)
+                    )
+                else:
+                    per_lead["analytic_spread_skill_ratio"].append(None)
             pit = analytic_pit_sums.get(
                 (scale, category),
                 [[0.0] * pit_bins for _ in range(n_leads)],
@@ -326,6 +353,36 @@ def _finalize_analytic_regional_metrics(
                     sum(values) / total_regions
                     if total_regions > 0
                     else None
+                )
+            overall["analytic_spread_skill_ratio"] = None
+            if (
+                total_regions > 0
+                and sum(
+                    sums.get(
+                        "analytic_squared_error", [0.0] * n_leads
+                    )
+                )
+                > 0
+            ):
+                overall["analytic_spread_skill_ratio"] = (
+                    math.sqrt(
+                        sum(
+                            sums.get(
+                                "analytic_predictive_variance",
+                                [0.0] * n_leads,
+                            )
+                        )
+                        / total_regions
+                    )
+                    / math.sqrt(
+                        sum(
+                            sums.get(
+                                "analytic_squared_error",
+                                [0.0] * n_leads,
+                            )
+                        )
+                        / total_regions
+                    )
                 )
             pit_overall = [
                 sum(pit[k][b] for k in range(n_leads))
@@ -454,6 +511,11 @@ def main() -> None:
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--split", default="val", choices=["train", "val", "test"])
     parser.add_argument("--max-windows", type=int, default=None)
+    parser.add_argument(
+        "--manifest-csv",
+        default=None,
+        help="optional window manifest CSV (e.g. calibration/independent subset)",
+    )
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--num-workers", type=int, default=None)
     parser.add_argument("--mc-samples", type=int, default=None)
@@ -632,7 +694,11 @@ def main() -> None:
     }
 
     dataset = create_dataset(
-        cfg, args.split, max_windows=args.max_windows, seed=seed
+        cfg,
+        args.split,
+        max_windows=args.max_windows,
+        manifest_path=args.manifest_csv,
+        seed=seed,
     )
     if len(dataset) == 0:
         raise SystemExit(f"split {args.split!r} is empty")
@@ -1063,18 +1129,37 @@ def main() -> None:
                         if not bool(analytic_mask.any().item()):
                             continue
                         for scale in regional_scales:
-                            stats = regional_analytic_mixture_metrics(
-                                target,
-                                component_means,
-                                component_logvars,
-                                analytic_mask,
-                                scale,
-                                coverage_levels=(0.5, 0.9),
-                                pit_bins=int(args.analytic_pit_bins),
-                                quantile_iterations=int(
-                                    args.analytic_quantile_iterations
-                                ),
-                            )
+                            if use_a2 and shared_noise_rho > 0:
+                                stats = (
+                                    regional_analytic_shared_noise_metrics(
+                                        target,
+                                        pred_mean,
+                                        pred_logvar,
+                                        analytic_mask,
+                                        scale,
+                                        shared_noise_rho,
+                                        coverage_levels=(0.5, 0.9),
+                                        pit_bins=int(
+                                            args.analytic_pit_bins
+                                        ),
+                                        quantile_iterations=int(
+                                            args.analytic_quantile_iterations
+                                        ),
+                                    )
+                                )
+                            else:
+                                stats = regional_analytic_mixture_metrics(
+                                    target,
+                                    component_means,
+                                    component_logvars,
+                                    analytic_mask,
+                                    scale,
+                                    coverage_levels=(0.5, 0.9),
+                                    pit_bins=int(args.analytic_pit_bins),
+                                    quantile_iterations=int(
+                                        args.analytic_quantile_iterations
+                                    ),
+                                )
                             key = (scale, category)
                             if key not in analytic_sums:
                                 analytic_sums[key] = {

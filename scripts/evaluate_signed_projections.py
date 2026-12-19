@@ -1,0 +1,292 @@
+#!/usr/bin/env python
+"""Evaluation-only signed spatial projection diagnostics."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+import torch
+from torch.utils.data import DataLoader
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
+from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
+    regional_analytic_from_moments,
+)
+from sevir_hwlm.metrics.projections import (  # noqa: E402
+    PROJECTIONS,
+    projection_moments,
+)
+from sevir_hwlm.models.gaussian import clamp_logvar  # noqa: E402
+from sevir_hwlm.models.world_model import build_world_model  # noqa: E402
+from sevir_hwlm.trainers.checkpoint import load_torch_state  # noqa: E402
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--split", default="val")
+    parser.add_argument("--manifest-csv", default=None)
+    parser.add_argument("--max-windows", type=int, default=None)
+    parser.add_argument("--mc-samples", type=int, default=20)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--amp", action="store_true")
+    parser.add_argument(
+        "--scales", nargs="+", type=int, default=[8, 16, 32, 64, 128]
+    )
+    parser.add_argument(
+        "--projections",
+        nargs="+",
+        choices=PROJECTIONS,
+        default=list(PROJECTIONS),
+    )
+    parser.add_argument("--shared-noise-rho", type=float, default=0.0)
+    parser.add_argument("--center-fraction", type=float, default=0.5)
+    parser.add_argument("--no-sample-global", action="store_true")
+    parser.add_argument("--no-sample-local", action="store_true")
+    parser.add_argument("--global-mean-history", action="store_true")
+    parser.add_argument("--global-mean-future", action="store_true")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    checkpoint = load_torch_state(args.checkpoint)
+    cfg = checkpoint["config"]
+    model_cfg = cfg["model"]
+    local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
+    use_a2 = bool(model_cfg.get("use_a2_gaussian", False))
+    if not local_gaussian and not use_a2:
+        raise SystemExit(
+            "signed projections require local/hierarchical/A2 Gaussian model"
+        )
+    use_global = bool(model_cfg.get("use_global_gaussian", False))
+    rho = float(args.shared_noise_rho)
+    if not 0.0 <= rho <= 1.0:
+        raise SystemExit("--shared-noise-rho must be in [0, 1]")
+    if rho > 0 and not use_a2:
+        raise SystemExit("--shared-noise-rho is only implemented for A2")
+    if not 0.0 < args.center_fraction <= 1.0:
+        raise SystemExit("--center-fraction must be in (0,1]")
+
+    device = torch.device(
+        args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    )
+    use_amp = bool(args.amp) and device.type == "cuda"
+    torch.manual_seed(int(args.seed))
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(int(args.seed))
+    dataset = create_dataset(
+        cfg,
+        args.split,
+        max_windows=args.max_windows,
+        manifest_path=args.manifest_csv,
+        seed=int(args.seed),
+    )
+    if len(dataset) == 0:
+        raise SystemExit(f"split {args.split!r} is empty")
+    loader = DataLoader(
+        dataset,
+        batch_size=1,
+        shuffle=False,
+        num_workers=int(cfg.get("training", {}).get("num_workers", 4)),
+        pin_memory=device.type == "cuda",
+        collate_fn=collate_batch,
+    )
+    model = build_world_model(cfg).to(device)
+    model.load_state_dict(checkpoint["model"])
+    model.eval()
+    input_modalities = tuple(
+        cfg["data"].get("input_modalities", ("vil", "ir069", "ir107"))
+    )
+    if use_a2:
+        model_kwargs: dict[str, Any] = {}
+        sample_count = 1
+    else:
+        sample_count = int(args.mc_samples)
+        if sample_count <= 0:
+            raise SystemExit("--mc-samples must be positive")
+        if use_global:
+            model_kwargs = {
+                "sample_global": not args.no_sample_global,
+                "sample_local": not args.no_sample_local,
+                "global_mean_history": bool(args.global_mean_history),
+                "global_mean_future": bool(args.global_mean_future),
+            }
+        else:
+            model_kwargs = {
+                "sample_local": not args.no_sample_local,
+            }
+    scales = list(dict.fromkeys(int(scale) for scale in args.scales))
+    projections = list(dict.fromkeys(args.projections))
+    n_leads = int(cfg["model"].get("forecast_frames", 12))
+    sums: dict[tuple[int, str], dict[str, list[float]]] = {}
+    pit_sums: dict[tuple[int, str], list[list[float]]] = {}
+    n_windows = 0
+    with torch.no_grad():
+        for batch in loader:
+            batch = {
+                key: value.to(device) if torch.is_tensor(value) else value
+                for key, value in batch.items()
+            }
+            target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
+            target_mask = batch["vil_target_mask"].permute(
+                0, 2, 1, 3, 4
+            ).bool()
+            component_means = []
+            component_logvars = []
+            for sample in range(sample_count):
+                if not (use_a2 and sample > 0):
+                    with torch.amp.autocast(
+                        device_type="cuda",
+                        dtype=torch.float16,
+                        enabled=use_amp,
+                    ):
+                        out = model(
+                            **{
+                                m: batch[f"{m}_input"]
+                                for m in input_modalities
+                            },
+                            reconstruct=False,
+                            **model_kwargs,
+                        )
+                    pred_mean = out["pred_mean"].float()
+                    pred_logvar = clamp_logvar(
+                        out["pred_logvar"].float()
+                    )
+                if use_a2 and sample > 0:
+                    continue
+                component_means.append(pred_mean)
+                component_logvars.append(pred_logvar)
+            component_means_tensor = torch.stack(
+                component_means, dim=0
+            )
+            component_logvars_tensor = torch.stack(
+                component_logvars, dim=0
+            )
+            for scale in scales:
+                for projection in projections:
+                    target_proj, comp_proj, comp_var, valid = (
+                        projection_moments(
+                            target,
+                            target_mask,
+                            component_means_tensor,
+                            component_logvars_tensor,
+                            scale,
+                            projection,
+                            rho=rho if use_a2 and rho > 0 else None,
+                            center_fraction=float(args.center_fraction),
+                        )
+                    )
+                    stats = regional_analytic_from_moments(
+                        target_proj,
+                        comp_proj,
+                        comp_var,
+                        valid,
+                        coverage_levels=(0.5, 0.9),
+                        pit_bins=10,
+                        quantile_iterations=60,
+                    )
+                    key = (scale, projection)
+                    if key not in sums:
+                        sums[key] = {
+                            name: [0.0] * n_leads
+                            for name in stats
+                            if name != "pit_hist"
+                        }
+                        pit_sums[key] = [
+                            [0.0] * 10 for _ in range(n_leads)
+                        ]
+                    for name, values in stats.items():
+                        if name == "pit_hist":
+                            for k, hist in enumerate(values):
+                                for b, value in enumerate(hist):
+                                    pit_sums[key][k][b] += float(value)
+                        else:
+                            for k, value in enumerate(values):
+                                sums[key][name][k] += float(value)
+            n_windows += int(target.shape[0])
+
+    results: dict[str, dict] = {}
+    for scale in scales:
+        by_projection: dict[str, dict[str, Any]] = {}
+        for projection in projections:
+            key = (scale, projection)
+            sum_lists = sums[key]
+            n_regions = sum_lists["n_regions"]
+            total_regions = sum(n_regions)
+            overall: dict[str, Any] = {
+                "n_regions": int(total_regions),
+            }
+            for name, values in sum_lists.items():
+                if name == "n_regions":
+                    continue
+                overall[name] = (
+                    sum(values) / total_regions
+                    if total_regions > 0
+                    else None
+                )
+            pit_overall = [
+                sum(pit_sums[key][k][b] for k in range(n_leads))
+                for b in range(10)
+            ]
+            overall["pit_hist"] = [int(value) for value in pit_overall]
+            overall["pit_hist_normalized"] = [
+                value / total_regions if total_regions > 0 else None
+                for value in pit_overall
+            ]
+            mse = overall.get("analytic_squared_error")
+            mae = overall.get("analytic_absolute_error")
+            pred_var = overall.get("analytic_predictive_variance")
+            overall["mse"] = mse
+            overall["mae"] = mae
+            overall["spread_skill_ratio"] = (
+                math.sqrt(pred_var / mse)
+                if pred_var is not None and mse not in (None, 0)
+                else None
+            )
+            by_projection[projection] = overall
+        results[str(scale)] = by_projection
+
+    record = {
+        "checkpoint": str(args.checkpoint),
+        "split": args.split,
+        "n_windows": n_windows,
+        "seed": int(args.seed),
+        "mc_samples": sample_count,
+        "model_type": (
+            "a2_gaussian"
+            if use_a2
+            else "hierarchical_gaussian"
+            if use_global
+            else "local_gaussian"
+        ),
+        "shared_noise_rho": rho,
+        "sampling": model_kwargs,
+        "scales": scales,
+        "projections": {
+            "mean": "all valid pixels, weights sum +1",
+            "left_minus_right": "left/right halves, +1/-1 normalized",
+            "top_minus_bottom": "top/bottom halves, +1/-1 normalized",
+            "center_minus_surround": (
+                f"central {args.center_fraction:g} fraction of each tile, "
+                "+1/-1 normalized"
+            ),
+        },
+        "results": results,
+    }
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=2)
+    print(f"wrote {out_path} ({n_windows} windows)")
+
+
+if __name__ == "__main__":
+    main()

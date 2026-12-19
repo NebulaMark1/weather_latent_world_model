@@ -22,6 +22,7 @@ from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     ensemble_crps,
     mixture_gaussian_nll,
     regional_analytic_mixture_metrics,
+    regional_analytic_shared_noise_metrics,
     regional_mixture_metrics,
 )
 from sevir_hwlm.models.gaussian import clamp_logvar  # noqa: E402
@@ -56,6 +57,11 @@ def main() -> None:
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--split", default="val")
     parser.add_argument("--max-windows", type=int, default=128)
+    parser.add_argument(
+        "--manifest-csv",
+        default=None,
+        help="optional window manifest CSV (e.g. calibration/independent subset)",
+    )
     parser.add_argument("--mc-samples", type=int, default=20)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default=None)
@@ -66,14 +72,29 @@ def main() -> None:
     parser.add_argument("--no-sample-local", action="store_true")
     parser.add_argument("--global-mean-history", action="store_true")
     parser.add_argument("--global-mean-future", action="store_true")
+    parser.add_argument(
+        "--shared-noise-rho",
+        type=float,
+        default=0.0,
+        help="A2 inference-only shared spatial-noise strength rho in [0,1]",
+    )
     args = parser.parse_args()
 
     checkpoint = load_torch_state(args.checkpoint)
     cfg = checkpoint["config"]
     model_cfg = cfg["model"]
-    if not bool(model_cfg.get("use_local_gaussian", False)):
-        raise SystemExit("event metrics require local/hierarchical Gaussian model")
+    local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
+    use_a2 = bool(model_cfg.get("use_a2_gaussian", False))
+    if not local_gaussian and not use_a2:
+        raise SystemExit(
+            "event metrics require local/hierarchical/A2 Gaussian model"
+        )
     use_global = bool(model_cfg.get("use_global_gaussian", False))
+    shared_noise_rho = float(args.shared_noise_rho)
+    if not 0.0 <= shared_noise_rho <= 1.0:
+        raise SystemExit("--shared-noise-rho must be in [0, 1]")
+    if shared_noise_rho > 0 and not use_a2:
+        raise SystemExit("--shared-noise-rho is only implemented for A2")
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
@@ -84,7 +105,11 @@ def main() -> None:
         torch.cuda.manual_seed_all(seed)
 
     dataset = create_dataset(
-        cfg, args.split, max_windows=args.max_windows, seed=seed
+        cfg,
+        args.split,
+        max_windows=args.max_windows,
+        manifest_path=args.manifest_csv,
+        seed=seed,
     )
     loader = DataLoader(
         dataset,
@@ -100,7 +125,9 @@ def main() -> None:
     input_modalities = tuple(
         cfg["data"].get("input_modalities", ("vil", "ir069", "ir107"))
     )
-    if use_global:
+    if use_a2:
+        model_kwargs = {}
+    elif use_global:
         model_kwargs = {
             "sample_global": not args.no_sample_global,
             "sample_local": not args.no_sample_local,
@@ -129,21 +156,42 @@ def main() -> None:
             component_logvars = torch.empty_like(component_means)
             sample_fields = torch.empty_like(component_means)
             for sample in range(args.mc_samples):
-                with torch.amp.autocast(
-                    device_type="cuda", dtype=torch.float16, enabled=use_amp
-                ):
-                    out = model(
-                        **{m: batch[f"{m}_input"] for m in input_modalities},
-                        reconstruct=False,
-                        **model_kwargs,
+                if not (use_a2 and sample > 0):
+                    with torch.amp.autocast(
+                        device_type="cuda",
+                        dtype=torch.float16,
+                        enabled=use_amp,
+                    ):
+                        out = model(
+                            **{
+                                m: batch[f"{m}_input"]
+                                for m in input_modalities
+                            },
+                            reconstruct=False,
+                            **model_kwargs,
+                        )
+                    pred_mean = out["pred_mean"].float()
+                    pred_logvar = clamp_logvar(
+                        out["pred_logvar"].float()
                     )
-                pred_mean = out["pred_mean"].float()
-                pred_logvar = clamp_logvar(out["pred_logvar"].float())
                 component_means[sample] = pred_mean
                 component_logvars[sample] = pred_logvar
+                epsilon = torch.randn_like(pred_mean)
+                if use_a2 and shared_noise_rho > 0:
+                    shared_noise = torch.randn(
+                        (*pred_mean.shape[:3], 1, 1),
+                        device=pred_mean.device,
+                        dtype=pred_mean.dtype,
+                    )
+                    noise = (
+                        math.sqrt(1.0 - shared_noise_rho) * epsilon
+                        + math.sqrt(shared_noise_rho) * shared_noise
+                    )
+                else:
+                    noise = epsilon
                 sample_fields[sample] = pred_mean + torch.exp(
                     0.5 * pred_logvar
-                ) * torch.randn_like(pred_mean)
+                ) * noise
             mixture_mean = component_means.mean(dim=0)
             valid_count = target_mask.sum().clamp_min(1)
             metrics: dict[str, float] = {}
@@ -215,21 +263,49 @@ def main() -> None:
                         if total_var_total > 0
                         else float("nan")
                     )
-                analytic = regional_analytic_mixture_metrics(
-                    target,
-                    component_means,
-                    component_logvars,
-                    target_mask,
-                    scale,
-                    coverage_levels=(0.5, 0.9),
-                    pit_bins=10,
-                    quantile_iterations=60,
-                )
+                if use_a2 and shared_noise_rho > 0:
+                    analytic = regional_analytic_shared_noise_metrics(
+                        target,
+                        pred_mean,
+                        pred_logvar,
+                        target_mask,
+                        scale,
+                        shared_noise_rho,
+                        coverage_levels=(0.5, 0.9),
+                        pit_bins=10,
+                        quantile_iterations=60,
+                    )
+                else:
+                    analytic = regional_analytic_mixture_metrics(
+                        target,
+                        component_means,
+                        component_logvars,
+                        target_mask,
+                        scale,
+                        coverage_levels=(0.5, 0.9),
+                        pit_bins=10,
+                        quantile_iterations=60,
+                    )
                 analytic_overall = _overall_from_sums(
                     analytic, analytic["n_regions"]
                 )
                 for key, value in analytic_overall.items():
                     metrics[f"{key}_r{scale}"] = value
+                analytic_regions = sum(analytic["n_regions"])
+                if analytic_regions > 0:
+                    analytic_var = (
+                        sum(analytic["analytic_predictive_variance"])
+                        / analytic_regions
+                    )
+                    analytic_mse = (
+                        sum(analytic["analytic_squared_error"])
+                        / analytic_regions
+                    )
+                    metrics[f"analytic_spread_skill_ratio_r{scale}"] = (
+                        math.sqrt(analytic_var / analytic_mse)
+                        if analytic_mse > 0
+                        else float("nan")
+                    )
             event_id = str(batch["event_id"][0])
             window_id = str(batch["window_id"][0])
             accum = event_stats.setdefault(
@@ -249,6 +325,14 @@ def main() -> None:
                 "event_id": event_id,
                 "n_windows": accum["n_windows"],
                 "window_ids": accum["window_ids"],
+                "model_type": (
+                    "a2_gaussian"
+                    if use_a2
+                    else "hierarchical_gaussian"
+                    if use_global
+                    else "local_gaussian"
+                ),
+                "shared_noise_rho": shared_noise_rho,
             }
             for key, value in accum["sums"].items():
                 row[key] = value / float(accum["n_windows"])

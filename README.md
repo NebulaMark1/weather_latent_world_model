@@ -92,6 +92,8 @@ bootstrap results: [docs/P0_4_RESULTS.md](docs/P0_4_RESULTS.md).
 Active P1/P1.5/P1.6 implementation plan and status:
 [docs/P1_P1_5_PLAN.md](docs/P1_P1_5_PLAN.md).
 Initial A2 training result: [docs/P1_RESULTS.md](docs/P1_RESULTS.md).
+Evaluation protocol, shared-noise analytic fix, signed projections and C
+stability diagnostics: [docs/P1_DIAGNOSTICS.md](docs/P1_DIAGNOSTICS.md).
 Research questions (representation vs observation update):
 [docs/RESEARCH_VISION.md](docs/RESEARCH_VISION.md).
 

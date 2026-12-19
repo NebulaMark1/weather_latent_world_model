@@ -129,6 +129,7 @@ class WorldModelTrainer:
         self.metrics_path = self.output_dir / "metrics.jsonl"
         self.latest_path = self.output_dir / "latest.pt"
         self.best_path = self.output_dir / "best.pt"
+        self.best_region_path = self.output_dir / "best_region.pt"
 
         self.device = torch.device(
             device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -199,6 +200,16 @@ class WorldModelTrainer:
             "gaussian",
         }:
             raise ValueError("training.regional_crps_type is invalid")
+        self.regional_selection_scales = [
+            int(value)
+            for value in self.training.get(
+                "regional_selection_scales", [8, 32, 64]
+            )
+        ]
+        if any(scale <= 0 for scale in self.regional_selection_scales):
+            raise ValueError(
+                "training.regional_selection_scales must be positive"
+            )
 
         self._set_seed()
 
@@ -275,8 +286,13 @@ class WorldModelTrainer:
         self.epoch = 0
         self.batches_done = 0
         self.global_step = 0
+        self.total_batches_read = 0
+        self.skipped_optimizer_steps = 0
+        self.nonfinite_grad_steps = 0
         self.best_metric = float("inf")
         self.best_epoch = -1
+        self.best_region_metric = float("inf")
+        self.best_region_epoch = -1
         self.epochs_without_improvement = 0
         self.finished = False
         self.run_id = ""
@@ -366,8 +382,13 @@ class WorldModelTrainer:
             "epoch": self.epoch,
             "batches_done": self.batches_done,
             "global_step": self.global_step,
+            "total_batches_read": self.total_batches_read,
+            "skipped_optimizer_steps": self.skipped_optimizer_steps,
+            "nonfinite_grad_steps": self.nonfinite_grad_steps,
             "best_metric": self.best_metric,
             "best_epoch": self.best_epoch,
+            "best_region_metric": self.best_region_metric,
+            "best_region_epoch": self.best_region_epoch,
             "epochs_without_improvement": self.epochs_without_improvement,
             "finished": self.finished,
             "model": self.model.state_dict(),
@@ -383,6 +404,9 @@ class WorldModelTrainer:
 
     def _save_best(self) -> None:
         atomic_torch_save(self._checkpoint_state(), self.best_path)
+
+    def _save_best_region(self) -> None:
+        atomic_torch_save(self._checkpoint_state(), self.best_region_path)
 
     def _new_run_metadata(self) -> None:
         now = datetime.now(timezone.utc).isoformat()
@@ -444,10 +468,25 @@ class WorldModelTrainer:
             self.epoch = int(checkpoint["epoch"])
             self.batches_done = int(checkpoint["batches_done"])
             self.global_step = int(checkpoint["global_step"])
+            self.total_batches_read = int(
+                checkpoint.get("total_batches_read", self.global_step)
+            )
+            self.skipped_optimizer_steps = int(
+                checkpoint.get("skipped_optimizer_steps", 0)
+            )
+            self.nonfinite_grad_steps = int(
+                checkpoint.get("nonfinite_grad_steps", 0)
+            )
             if self.scheduler.step_count != self.global_step:
                 raise RuntimeError("scheduler step count and global_step disagree")
             self.best_metric = float(checkpoint.get("best_metric", float("inf")))
             self.best_epoch = int(checkpoint.get("best_epoch", -1))
+            self.best_region_metric = float(
+                checkpoint.get("best_region_metric", float("inf"))
+            )
+            self.best_region_epoch = int(
+                checkpoint.get("best_region_epoch", -1)
+            )
             self.epochs_without_improvement = int(
                 checkpoint.get("epochs_without_improvement", 0)
             )
@@ -672,6 +711,46 @@ class WorldModelTrainer:
             total = total + float(weight) * loss_scale
         return total, per_scale
 
+    def _regional_selection_terms(
+        self,
+        component_means: torch.Tensor,
+        component_logvars: torch.Tensor,
+        target: torch.Tensor,
+        target_mask: torch.Tensor,
+    ) -> dict[str, torch.Tensor]:
+        """Validation regional mixture CRPS used for an auxiliary checkpoint."""
+        terms: dict[str, torch.Tensor] = {}
+        losses = []
+        for scale in self.regional_selection_scales:
+            moments = regional_gaussian_mixture_moments(
+                component_means,
+                component_logvars,
+                target_mask,
+                scale,
+                return_components=True,
+            )
+            target_region, counts = regional_mean(
+                target, target_mask, scale
+            )
+            losses_scale = gaussian_mixture_crps(
+                target_region,
+                moments["component_means"],
+                moments["component_vars"],
+            )
+            valid = counts > 0
+            if bool(valid.any().item()):
+                loss = (losses_scale * valid).sum() / valid.sum()
+            else:
+                loss = losses_scale.sum() * 0.0
+            terms[f"region_crps_r{scale}"] = loss
+            losses.append(loss)
+        terms["region_crps"] = (
+            torch.stack(losses).mean()
+            if losses
+            else target.new_zeros(())
+        )
+        return terms
+
     # --------------------------------------------------------------- loops
     @torch.no_grad()
     def _validate_deterministic(self) -> dict[str, float]:
@@ -718,6 +797,14 @@ class WorldModelTrainer:
                 terms["forecast_crps"] = average_valid_frames(
                     crps_frame, crps_valid
                 )
+                terms.update(
+                    self._regional_selection_terms(
+                        out["pred_mean"].float().unsqueeze(0),
+                        clamp_logvar(out["pred_logvar"].float()).unsqueeze(0),
+                        target,
+                        target_mask,
+                    )
+                )
             bs = int(target.shape[0])
             for key, value in terms.items():
                 sums[key] = sums.get(key, 0.0) + float(value.item()) * bs
@@ -757,6 +844,10 @@ class WorldModelTrainer:
                     device=self.device,
                     dtype=torch.float32,
                 )
+                region_components = {
+                    scale: {"means": [], "vars": []}
+                    for scale in self.regional_selection_scales
+                }
                 kl_sums: dict[str, float] = {}
                 for sample in range(self.val_mc_samples):
                     with self._autocast():
@@ -765,6 +856,20 @@ class WorldModelTrainer:
                         )
                     pred_mean = out["pred_mean"].float()
                     pred_logvar = clamp_logvar(out["pred_logvar"].float())
+                    for scale in self.regional_selection_scales:
+                        moments = regional_gaussian_mixture_moments(
+                            pred_mean.unsqueeze(0),
+                            pred_logvar.unsqueeze(0),
+                            target_mask,
+                            scale,
+                            return_components=True,
+                        )
+                        region_components[scale]["means"].append(
+                            moments["component_means"][0]
+                        )
+                        region_components[scale]["vars"].append(
+                            moments["component_vars"][0]
+                        )
                     mean_sum += pred_mean
                     mean_sq_sum += pred_mean.pow(2)
                     decoder_var_sum += torch.exp(pred_logvar)
@@ -836,6 +941,32 @@ class WorldModelTrainer:
                     ),
                 }
                 batch_terms["forecast_total"] = batch_terms["forecast_nll"]
+                region_losses = []
+                for scale in self.regional_selection_scales:
+                    target_region, counts = regional_mean(
+                        target, target_mask, scale
+                    )
+                    component_region_means = torch.stack(
+                        region_components[scale]["means"], dim=0
+                    )
+                    component_region_vars = torch.stack(
+                        region_components[scale]["vars"], dim=0
+                    )
+                    region_crps = gaussian_mixture_crps(
+                        target_region,
+                        component_region_means,
+                        component_region_vars,
+                    )
+                    valid = counts > 0
+                    if bool(valid.any().item()):
+                        loss = (region_crps * valid).sum() / valid.sum()
+                    else:
+                        loss = region_crps.sum() * 0.0
+                    batch_terms[f"region_crps_r{scale}"] = loss
+                    region_losses.append(loss)
+                batch_terms["region_crps"] = torch.stack(
+                    region_losses
+                ).mean()
                 batch_terms.update(
                     {
                         key: value / float(self.val_mc_samples)
@@ -882,6 +1013,11 @@ class WorldModelTrainer:
             self.model.train()
             epoch_train_sums: dict[str, float] = {}
             steps_this_epoch = 0
+            epoch_optimizer_updates = 0
+            epoch_skipped_steps = 0
+            epoch_nonfinite_grad = 0
+            epoch_finite_grad_sum = 0.0
+            epoch_finite_grad_count = 0
             self.optimizer.zero_grad(set_to_none=True)
             last_log_time = time.time()
             for batch in self.train_loader:
@@ -936,6 +1072,15 @@ class WorldModelTrainer:
                         self.model.parameters(), self.grad_clip
                     )
                     self.scaler.step(self.optimizer)
+                    scaler_state = getattr(
+                        self.scaler, "_per_optimizer_states", {}
+                    ).get(id(self.optimizer), {})
+                    found_inf = scaler_state.get(
+                        "found_inf_per_device", {}
+                    )
+                    optimizer_applied = not any(
+                        float(value) > 0.0 for value in found_inf.values()
+                    )
                     self.scaler.update()
                 else:
                     loss.backward()
@@ -943,11 +1088,24 @@ class WorldModelTrainer:
                         self.model.parameters(), self.grad_clip
                     )
                     self.optimizer.step()
+                    optimizer_applied = True
                 self.optimizer.zero_grad(set_to_none=True)
-                lr = self.scheduler.step()
-
-                self.global_step += 1
+                if torch.isfinite(grad_norm):
+                    epoch_finite_grad_sum += float(grad_norm.item())
+                    epoch_finite_grad_count += 1
+                else:
+                    epoch_nonfinite_grad += 1
+                    self.nonfinite_grad_steps += 1
+                if optimizer_applied:
+                    lr = self.scheduler.step()
+                    self.global_step += 1
+                    epoch_optimizer_updates += 1
+                else:
+                    lr = self.scheduler.last_lr
+                    epoch_skipped_steps += 1
+                    self.skipped_optimizer_steps += 1
                 self.batches_done += 1
+                self.total_batches_read += 1
                 steps_this_epoch += 1
                 for key, value in terms.items():
                     epoch_train_sums[key] = epoch_train_sums.get(key, 0.0) + float(
@@ -971,6 +1129,8 @@ class WorldModelTrainer:
                         f"grad={float(grad_norm):.3f} lr={lr:.2e} "
                         f"elapsed={now - last_log_time:.1f}s"
                     )
+                    if self.use_amp and not optimizer_applied:
+                        message += " amp_skip"
                     print(message, flush=True)
                     last_log_time = now
 
@@ -992,6 +1152,15 @@ class WorldModelTrainer:
                 self.epochs_without_improvement = 0
             else:
                 self.epochs_without_improvement += 1
+            region_metric = val.get("region_crps")
+            region_improved = False
+            if (
+                region_metric is not None
+                and region_metric < self.best_region_metric
+            ):
+                self.best_region_metric = float(region_metric)
+                self.best_region_epoch = self.epoch + 1
+                region_improved = True
 
             train_avg = {
                 k: v / max(steps_this_epoch, 1) for k, v in epoch_train_sums.items()
@@ -1005,17 +1174,37 @@ class WorldModelTrainer:
             self.finished = bool(self.epoch >= self.epochs or should_stop_early)
             if improved:
                 self._save_best()
+            if region_improved:
+                self._save_best_region()
             self._save_latest()
 
             record = {
                 "epoch": self.epoch,
                 "global_step": self.global_step,
+                "optimizer_updates_epoch": epoch_optimizer_updates,
+                "batches_read_epoch": steps_this_epoch,
+                "batches_read_total": self.total_batches_read,
+                "skipped_optimizer_steps_epoch": epoch_skipped_steps,
+                "skipped_optimizer_steps_total": self.skipped_optimizer_steps,
+                "nonfinite_grad_steps_epoch": epoch_nonfinite_grad,
+                "nonfinite_grad_steps_total": self.nonfinite_grad_steps,
+                "grad_norm_finite_mean": (
+                    epoch_finite_grad_sum / epoch_finite_grad_count
+                    if epoch_finite_grad_count > 0
+                    else None
+                ),
+                "grad_norm_finite_steps": epoch_finite_grad_count,
+                "scaler_scale": (
+                    self.scaler.get_scale() if self.use_amp else None
+                ),
                 **{f"train_{key}": float(value) for key, value in train_avg.items()},
                 **{f"val_{key}": float(value) for key, value in val.items()},
                 "lr": self.scheduler.last_lr,
                 "kl_beta": self._kl_beta(),
                 "best_metric": self.best_metric,
                 "best_epoch": self.best_epoch,
+                "best_region_metric": self.best_region_metric,
+                "best_region_epoch": self.best_region_epoch,
                 "improved": bool(improved),
                 "epochs_without_improvement": self.epochs_without_improvement,
                 "elapsed_sec": time.time() - start_time,

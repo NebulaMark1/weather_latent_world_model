@@ -600,7 +600,7 @@ def regional_mixture_metrics(
     )
     target_region, counts = regional_mean(target, mask, region_size)
     sample_region = regional_sample_means(sample_fields, mask, region_size)
-    n_leads = target.shape[1]
+    n_leads = target_region.shape[1]
     names = [
         "mse",
         "mae",
@@ -675,43 +675,24 @@ def regional_mixture_metrics(
     return out
 
 
-def regional_analytic_mixture_metrics(
-    target: torch.Tensor,
-    component_means: torch.Tensor,
-    component_logvars: torch.Tensor,
-    mask: torch.Tensor,
-    region_size: int,
+def _regional_analytic_from_moments(
+    target_region: torch.Tensor,
+    component_region_means: torch.Tensor,
+    component_region_vars: torch.Tensor,
+    counts: torch.Tensor,
     *,
     coverage_levels: tuple[float, ...] = (0.5, 0.9),
     pit_bins: int = 10,
     quantile_iterations: int = 60,
 ) -> dict[str, object]:
-    """Analytic Gaussian-mixture regional metrics for each lead.
-
-    Uses ``mu_s_R = mean_i(mu_s_i)`` and
-    ``var_s_R = sum_i(var_s_i) / N_R^2`` for each latent component, then
-    evaluates the equal-weight Gaussian mixture.  This is the analytic
-    counterpart of the empirical regional metrics and returns sums/counts
-    for accumulation across batches.
-    """
-    if target.shape != mask.shape:
-        raise ValueError("target and mask must match")
-    if component_means.ndim != target.ndim + 1:
-        raise ValueError("components must be [S, *target.shape]")
-    moments = regional_gaussian_mixture_moments(
-        component_means,
-        component_logvars,
-        mask,
-        region_size,
-        return_components=True,
-    )
-    target_region, counts = regional_mean(target, mask, region_size)
-    component_region_means = moments["component_means"]
-    component_region_vars = moments["component_vars"]
-    n_leads = target.shape[1]
+    """Analytic regional metrics from precomputed component moments."""
+    n_leads = target_region.shape[1]
     names = [
         "analytic_nll",
         "analytic_crps",
+        "analytic_predictive_variance",
+        "analytic_squared_error",
+        "analytic_absolute_error",
     ]
     for level in coverage_levels:
         names.extend(
@@ -747,6 +728,18 @@ def regional_analytic_mixture_metrics(
             .sum()
             .item()
         )
+        predictive_variance = variances.mean(dim=0) + means.var(
+            dim=0, unbiased=False
+        )
+        out["analytic_predictive_variance"][k] = float(
+            predictive_variance.sum().item()
+        )
+        out["analytic_squared_error"][k] = float(
+            (target_lead - means.mean(dim=0)).pow(2).sum().item()
+        )
+        out["analytic_absolute_error"][k] = float(
+            (target_lead - means.mean(dim=0)).abs().sum().item()
+        )
         pit = gaussian_mixture_cdf(target_lead, means, variances)
         out["pit_hist"][k] = (
             torch.histc(
@@ -775,6 +768,107 @@ def regional_analytic_mixture_metrics(
                 (high - low).sum().item()
             )
     return out
+
+
+def regional_analytic_from_moments(
+    target_region: torch.Tensor,
+    component_region_means: torch.Tensor,
+    component_region_vars: torch.Tensor,
+    counts: torch.Tensor,
+    *,
+    coverage_levels: tuple[float, ...] = (0.5, 0.9),
+    pit_bins: int = 10,
+    quantile_iterations: int = 60,
+) -> dict[str, object]:
+    """Public wrapper for analytic metrics from precomputed regional moments."""
+    return _regional_analytic_from_moments(
+        target_region,
+        component_region_means,
+        component_region_vars,
+        counts,
+        coverage_levels=coverage_levels,
+        pit_bins=pit_bins,
+        quantile_iterations=quantile_iterations,
+    )
+
+
+def regional_analytic_mixture_metrics(
+    target: torch.Tensor,
+    component_means: torch.Tensor,
+    component_logvars: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+    *,
+    coverage_levels: tuple[float, ...] = (0.5, 0.9),
+    pit_bins: int = 10,
+    quantile_iterations: int = 60,
+) -> dict[str, object]:
+    """Analytic Gaussian-mixture regional metrics for each lead.
+
+    Uses ``mu_s_R = mean_i(mu_s_i)`` and
+    ``var_s_R = sum_i(var_s_i) / N_R^2`` for each latent component, then
+    evaluates the equal-weight Gaussian mixture.  This is the analytic
+    counterpart of the empirical regional metrics and returns sums/counts
+    for accumulation across batches.
+    """
+    if target.shape != mask.shape:
+        raise ValueError("target and mask must match")
+    if component_means.ndim != target.ndim + 1:
+        raise ValueError("components must be [S, *target.shape]")
+    moments = regional_gaussian_mixture_moments(
+        component_means,
+        component_logvars,
+        mask,
+        region_size,
+        return_components=True,
+    )
+    target_region, counts = regional_mean(target, mask, region_size)
+    return regional_analytic_from_moments(
+        target_region,
+        moments["component_means"],
+        moments["component_vars"],
+        counts,
+        coverage_levels=coverage_levels,
+        pit_bins=pit_bins,
+        quantile_iterations=quantile_iterations,
+    )
+
+
+def regional_analytic_shared_noise_metrics(
+    target: torch.Tensor,
+    pred_mean: torch.Tensor,
+    pred_logvar: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+    rho: float,
+    *,
+    coverage_levels: tuple[float, ...] = (0.5, 0.9),
+    pit_bins: int = 10,
+    quantile_iterations: int = 60,
+) -> dict[str, object]:
+    """Analytic regional metrics for A2 shared-noise predictions.
+
+    The region-mean distribution is Gaussian with the variance from
+    ``regional_shared_noise_variance``; the independent conditional variance
+    is never used for shared-noise analytic metrics.
+    """
+    if target.shape != mask.shape:
+        raise ValueError("target and mask must match")
+    if pred_mean.shape != target.shape or pred_logvar.shape != target.shape:
+        raise ValueError("pred_mean/pred_logvar must match target shape")
+    region_means, region_vars, counts = regional_shared_noise_variance(
+        pred_mean, pred_logvar, mask, region_size, rho
+    )
+    target_region, _ = regional_mean(target, mask, region_size)
+    return regional_analytic_from_moments(
+        target_region,
+        region_means.unsqueeze(0),
+        region_vars.unsqueeze(0),
+        counts,
+        coverage_levels=coverage_levels,
+        pit_bins=pit_bins,
+        quantile_iterations=quantile_iterations,
+    )
 
 
 def ensemble_coverage_membership(
