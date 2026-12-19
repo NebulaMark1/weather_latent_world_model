@@ -66,6 +66,11 @@ A2 增加了逐像素条件不确定性，但没有 global/local latent 空间�
   loss 已实现并通过单元测试；C/C-no-loading 的首轮训练正在 background 运行。
 - MC=2、batch=4 的 C/C-no-loading 首轮训练在 31.4 GB GPU 上 OOM；已改为
   batch=2 重新提交。该 batch 差异是当前训练预算匹配的限制，需在结果中明确。
+- batch=2 的 C baseline 在第一个 epoch 出现过一次 `grad=inf`（batch 250），
+  随后恢复到有限值，未出现 loss=NaN；regional 任务目前没有该问题。该 spike
+  需在训练完成后复查，并作为 P1.5 稳定性记录的一部分。
+- 当前 C/C-no-loading 训练每 epoch 约 17 分钟量级，background 任务可能被抢占；
+  首轮结果需要数小时量级才能齐备。
 - P1.6：`--shared-noise-rho`、shared-noise 采样和解析
   `regional_shared_noise_variance` 已实现；128-window rho 网格任务已提交，
   尚无结果。
