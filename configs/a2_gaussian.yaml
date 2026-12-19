@@ -1,0 +1,11 @@
+extends: deterministic.yaml
+
+# A2: deterministic latent/prior/posterior backbone with a Gaussian decoder.
+# No latent sampling and no latent KL; Gaussian NLL for forecast/reconstruction.
+model:
+  use_a2_gaussian: true
+  use_local_gaussian: false
+  use_global_gaussian: false
+
+training:
+  loss_mode: gaussian_nll

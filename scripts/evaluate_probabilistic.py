@@ -569,11 +569,14 @@ def main() -> None:
     model_cfg = cfg["model"]
     local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
     use_global = bool(model_cfg.get("use_global_gaussian", False))
-    if not local_gaussian:
+    use_a2 = bool(model_cfg.get("use_a2_gaussian", False))
+    if not local_gaussian and not use_a2:
         raise SystemExit(
             "probabilistic evaluation requires a local or hierarchical Gaussian model"
         )
-    if use_global:
+    if use_a2:
+        model_sampling_kwargs = {}
+    elif use_global:
         model_sampling_kwargs = {
             "sample_global": bool(args.sample_global),
             "sample_local": bool(args.sample_local),
@@ -827,17 +830,20 @@ def main() -> None:
                 )
                 component_logvars = torch.empty_like(component_means)
             for sample in range(mc_samples):
-                with torch.amp.autocast(
-                    device_type="cuda", dtype=torch.float16, enabled=use_amp
-                ):
-                    out = model(
-                        **{m: batch[f"{m}_input"] for m in input_modalities},
-                        reconstruct=False,
-                        modality_mask=modality_mask,
-                        **model_sampling_kwargs,
+                if not (use_a2 and sample > 0):
+                    with torch.amp.autocast(
+                        device_type="cuda", dtype=torch.float16, enabled=use_amp
+                    ):
+                        out = model(
+                            **{m: batch[f"{m}_input"] for m in input_modalities},
+                            reconstruct=False,
+                            modality_mask=modality_mask,
+                            **model_sampling_kwargs,
+                        )
+                    pred_mean = out["pred_mean"].float()
+                    pred_logvar = clamp_logvar(
+                        out["pred_logvar"].float()
                     )
-                pred_mean = out["pred_mean"].float()
-                pred_logvar = clamp_logvar(out["pred_logvar"].float())
                 if regional_enabled:
                     component_means[sample] = pred_mean
                     component_logvars[sample] = pred_logvar
@@ -1219,11 +1225,19 @@ def main() -> None:
         "batch_size": batch_size,
         "amp": use_amp,
         "model_type": (
-            "hierarchical_gaussian" if use_global else "local_gaussian"
+            "a2_gaussian"
+            if use_a2
+            else "hierarchical_gaussian"
+            if use_global
+            else "local_gaussian"
         ),
         "sampling": {
-            "sample_global": bool(args.sample_global) if use_global else None,
-            "sample_local": bool(args.sample_local),
+            "sample_global": bool(args.sample_global)
+            if use_global
+            else None,
+            "sample_local": (
+                False if use_a2 else bool(args.sample_local)
+            ),
             "global_mean_history": (
                 bool(args.global_mean_history) if use_global else None
             ),

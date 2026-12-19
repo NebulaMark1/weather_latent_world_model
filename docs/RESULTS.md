@@ -21,7 +21,7 @@ P0.4 analytic regional probability / spatial-dependence 结果见
   - `dev_scale1254`：train 1,254 / val 431 / test 181；
 - 规划中的完整 train split 是 19,038 windows；当前仍有多个 2018 block 和完整
   test block 在下载。
-- 当前测试总数：**77 个 pytest 全部通过**。
+- 当前测试总数：**85 个 pytest 全部通过**。
 
 ## 2. staged Stage A/B/C pilots（2019 val，非正式全量）
 

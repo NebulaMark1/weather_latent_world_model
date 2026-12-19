@@ -69,7 +69,7 @@ local variance 也依赖 g，需要换成 MC 估计并重新验收 KL 数值。
 
 ## 验证结果（2026-12-18）
 
-- 当前 77 个 pytest 通过（M4 时为 50，后续加入 M5/诊断/Energy Score/缺失模态/验证协议测试）；包括 hierarchical
+- 当前 85 个 pytest 通过（M4 时为 50，后续加入 M5/诊断/Energy Score/缺失模态/验证协议测试）；包括 hierarchical
   KL 的 Monte Carlo/极限测试、global/local loading 全模块梯度、采样 seed、
   imagine 不调用 encoder、builder 与 Stage A checkpoint 加载。
 - GPU 稳态 benchmark（随机输入，384×384，batch 4，AMP，含 reconstruction 和 KL）：

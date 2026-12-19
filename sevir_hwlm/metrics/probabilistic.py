@@ -84,6 +84,56 @@ def gaussian_mixture_crps(
     return first - 0.5 * pair
 
 
+def gaussian_mixture_crps_u_statistic(
+    target: torch.Tensor,
+    component_means: torch.Tensor,
+    component_vars: torch.Tensor,
+    weights: torch.Tensor | None = None,
+) -> torch.Tensor:
+    """Differentiable U-statistic Gaussian mixture CRPS for training.
+
+    Unlike the finite-mixture CRPS, the pair term excludes diagonal pairs
+    (i == j): ``sum_{i != j} A(mu_i-mu_j, sqrt(var_i+var_j)) / (S(S-1))``.
+    The result is deliberately not clamped to be non-negative.
+    """
+    if component_means.shape != component_vars.shape:
+        raise ValueError("component means and variances must match")
+    if component_means.ndim < 1:
+        raise ValueError("components must have a sample dimension")
+    if component_means.shape[1:] != target.shape:
+        raise ValueError("components must be [S, *target.shape]")
+    count = component_means.shape[0]
+    if count < 2:
+        raise ValueError("U-statistic CRPS requires at least two components")
+    weights_tensor = _mixture_weights(
+        weights, count, target
+    ).to(dtype=component_means.dtype)
+    means = component_means
+    variances = component_vars.clamp_min(REGION_VARIANCE_FLOOR)
+    y = target
+    first = torch.zeros_like(y)
+    for i in range(count):
+        first = first + weights_tensor[i] * _gaussian_abs_mean(
+            means[i] - y, variances[i].sqrt()
+        )
+    weighted_pair = torch.zeros_like(y)
+    for i in range(count):
+        for j in range(count):
+            if i == j:
+                continue
+            delta = means[i] - means[j]
+            variance = variances[i] + variances[j]
+            weighted_pair = weighted_pair + (
+                weights_tensor[i]
+                * weights_tensor[j]
+                * _gaussian_abs_mean(delta, variance.sqrt())
+            )
+    denominator = 1.0 - weights_tensor.pow(2).sum()
+    if float(denominator) <= 0:
+        raise ValueError("mixture weights must have positive off-diagonal mass")
+    return first - 0.5 * weighted_pair / denominator
+
+
 def gaussian_mixture_nll(
     target: torch.Tensor,
     component_means: torch.Tensor,

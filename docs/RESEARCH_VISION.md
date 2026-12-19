@@ -49,19 +49,21 @@ coverage 只有约 0.07–0.21，且 PIT 明显偏离 uniform；同时 event-lev
 
 \[
 \boxed{
-\text{多尺度不确定性表示}
+\text{Representation（不确定性表示与多尺度指导）}
 \rightarrow
-\text{不确定性演化}
+\text{Calibration（区域概率校准）}
 \rightarrow
-\text{观测更新}
-\rightarrow
-\text{多尺度预测与下游事件}
+\text{Observation Update（局部观测更新）}
 }
 \]
 
 重点看好 **multi-scale probabilistic supervision** 与 **cross-region observation
 update** 之间的联系：模型只有先学到较正确的相关不确定性，才可能通过一次局部
 观测合理地修正其他区域的状态。
+
+当前新增的 U-statistic Gaussian-mixture CRPS、P1.6 shared-noise control 和
+Cross-region update 实验，分别用于检验：表示是否被训练出来、简单空间相关是否
+足以解释、以及学习型 latent 是否能在局部观测后更新其他区域。
 
 ## 4. 当前不做的方向
 

@@ -11,6 +11,7 @@ from sevir_hwlm.metrics.probabilistic import (
     gaussian_crps,
     gaussian_mixture_cdf,
     gaussian_mixture_crps,
+    gaussian_mixture_crps_u_statistic,
     gaussian_mixture_nll,
     gaussian_mixture_quantiles,
     mixture_gaussian_nll,
@@ -192,6 +193,57 @@ def test_gaussian_mixture_crps_matches_gaussian_and_numeric() -> None:
     indicator = (grid >= target.item()).double()
     numeric = torch.trapz((cdf - indicator).pow(2), grid)
     assert torch.isclose(analytic, numeric.reshape_as(analytic), atol=1e-3)
+
+
+def test_u_statistic_crps_component_properties_and_gradients() -> None:
+    target = torch.tensor([0.4, -0.2])
+    means = torch.tensor([[0.1, 0.2], [0.1, 0.2]], requires_grad=True)
+    variances = torch.tensor([[0.3, 0.5], [0.3, 0.5]], requires_grad=True)
+    u_stat = gaussian_mixture_crps_u_statistic(
+        target, means, variances
+    )
+    finite = gaussian_mixture_crps(target, means, variances)
+    assert torch.allclose(u_stat.double(), finite, atol=1e-6)
+    (u_stat.sum() + finite.sum()).backward()
+    assert means.grad is not None and torch.isfinite(means.grad).all()
+    assert variances.grad is not None and torch.isfinite(variances.grad).all()
+    assert means.grad.abs().sum() > 0
+    try:
+        gaussian_mixture_crps_u_statistic(
+            target, means[:1], variances[:1]
+        )
+    except ValueError:
+        pass
+    else:  # pragma: no cover
+        raise AssertionError("U-statistic CRPS must reject S=1")
+
+
+def test_u_statistic_crps_dispersion_synthetic() -> None:
+    torch.manual_seed(0)
+    target = torch.randn(4096)
+    base = torch.randn(4, target.shape[0])
+    decoder_var = 0.01
+    grid = torch.linspace(0.0, 1.2, 25)
+    for count in (2, 4):
+        finite_values = []
+        u_values = []
+        for sigma in grid:
+            means = sigma * base[:count]
+            variances = torch.full_like(means, decoder_var)
+            finite_values.append(
+                float(gaussian_mixture_crps(target, means, variances).mean())
+            )
+            u_values.append(
+                float(
+                    gaussian_mixture_crps_u_statistic(
+                        target, means, variances
+                    ).mean()
+                )
+            )
+        finite_best = float(grid[torch.tensor(finite_values).argmin()])
+        u_best = float(grid[torch.tensor(u_values).argmin()])
+        assert u_best > finite_best
+        assert 0.8 <= u_best <= 1.2
 
 
 def test_gaussian_mixture_nll_matches_gaussian() -> None:

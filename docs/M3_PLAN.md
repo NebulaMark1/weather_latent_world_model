@@ -74,7 +74,7 @@ L = L_forecast_NLL + beta * L_KL + lambda_recon * L_recon
 - 小批次 overfit 在 NLL+KL 下仍能降低 loss；
 - KL/beta 的数值在可见日志里，不能只打印 total loss。
 
-这些测试已实现并纳入 `pytest`（当前 77 个测试全部通过，含 M4 的 hierarchical
+这些测试已实现并纳入 `pytest`（当前 85 个测试全部通过，含 M4 的 hierarchical
 KL/模型测试）。
 
 ## M3 当前状态

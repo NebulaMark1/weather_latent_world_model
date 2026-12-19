@@ -154,6 +154,109 @@ class DeterministicWorldModel(nn.Module):
         return self.decoder.decode_sequence(z_future), s
 
 
+class A2GaussianWorldModel(nn.Module):
+    """A2: deterministic latent backbone with a Gaussian decoder.
+
+    Prior, posterior and latent transitions are deterministic; only the
+    decoder emits a conditional Gaussian distribution.  There is no latent
+    KL term.
+    """
+
+    def __init__(
+        self,
+        encoder: ObservationEncoder,
+        transition: ConvGRU,
+        prior: nn.Module,
+        posterior: nn.Module,
+        decoder: Decoder,
+        *,
+        input_frames: int = 13,
+        forecast_frames: int = 12,
+        reconstruction: bool = True,
+    ) -> None:
+        super().__init__()
+        self.encoder = encoder
+        self.transition = transition
+        self.prior = prior
+        self.posterior = posterior
+        self.decoder = decoder
+        self.input_frames = int(input_frames)
+        self.forecast_frames = int(forecast_frames)
+        self.reconstruction = bool(reconstruction)
+
+    def forward(
+        self,
+        vil: torch.Tensor,
+        ir069: torch.Tensor | None = None,
+        ir107: torch.Tensor | None = None,
+        target: torch.Tensor | None = None,
+        *,
+        modality_mask: torch.Tensor | None = None,
+        return_aux: bool = False,
+        reconstruct: bool | None = None,
+        sample: bool = False,
+    ) -> dict[str, Any]:
+        del target, sample
+        e, modality_weights = self.encoder(
+            vil,
+            ir069,
+            ir107,
+            modality_mask=modality_mask,
+            return_weights=True,
+        )
+        b, c, t, h, w = e.shape
+        if t != self.input_frames:
+            raise ValueError(
+                f"expected {self.input_frames} input frames, got {t}"
+            )
+        s = self.transition.init_state(e[:, :, 0])
+        posterior_z = []
+        for step in range(t):
+            z_t = self.posterior(s, e[:, :, step])
+            s = self.transition(s, z_t)
+            posterior_z.append(z_t)
+        z_posterior = torch.stack(posterior_z, dim=1)
+        future_z = []
+        s_future = s
+        for _ in range(self.forecast_frames):
+            z_next = self.prior(s_future)
+            s_future = self.transition(s_future, z_next)
+            future_z.append(z_next)
+        z_future = torch.stack(future_z, dim=1)
+        pred_mean, pred_logvar = self.decoder.decode_sequence_gaussian(z_future)
+        out: dict[str, Any] = {
+            "pred_mean": pred_mean,
+            "pred_logvar": pred_logvar,
+            "latent_states": z_posterior,
+            "future_latent_states": z_future,
+            "final_state": s_future,
+        }
+        do_reconstruct = (
+            self.reconstruction if reconstruct is None else bool(reconstruct)
+        )
+        if do_reconstruct:
+            out["recon_mean"], out["recon_logvar"] = (
+                self.decoder.decode_sequence_gaussian(z_posterior)
+            )
+        if return_aux:
+            out["modality_weights"] = modality_weights
+            out["encoder_features"] = e
+        return out
+
+    def imagine(
+        self, s_prev: torch.Tensor, steps: int, *, sample: bool = False
+    ) -> tuple[tuple[torch.Tensor, torch.Tensor], torch.Tensor]:
+        del sample
+        future_z = []
+        s = s_prev
+        for _ in range(steps):
+            z_next = self.prior(s)
+            s = self.transition(s, z_next)
+            future_z.append(z_next)
+        z_future = torch.stack(future_z, dim=1)
+        return self.decoder.decode_sequence_gaussian(z_future), s
+
+
 def build_deterministic_model(config: Mapping[str, Any]) -> DeterministicWorldModel:
     """Construct the Stage A model from a loaded YAML config."""
     model = config["model"]
@@ -183,6 +286,54 @@ def build_deterministic_model(config: Mapping[str, Any]) -> DeterministicWorldMo
     )
     decoder = Decoder(latent_channels=latent_channels, out_channels=1, norm_groups=norm_groups)
     return DeterministicWorldModel(
+        encoder=encoder,
+        transition=transition,
+        prior=prior,
+        posterior=posterior,
+        decoder=decoder,
+        input_frames=int(model.get("input_frames", 13)),
+        forecast_frames=int(model.get("forecast_frames", 12)),
+        reconstruction=bool(model.get("reconstruction", True)),
+    )
+
+
+def build_a2_gaussian_model(config: Mapping[str, Any]) -> A2GaussianWorldModel:
+    model = config["model"]
+    data = config["data"]
+    modalities = tuple(data.get("input_modalities", ("vil", "ir069", "ir107")))
+    latent_channels = int(model.get("latent_channels", 128))
+    norm_groups = int(model.get("norm_groups", 8))
+    in_channels = 2 if model.get("input_mask_channels", False) else 1
+    logvar_min = float(model.get("logvar_min", LOGVAR_MIN))
+    logvar_max = float(model.get("logvar_max", LOGVAR_MAX))
+    encoder = ObservationEncoder(
+        modalities=modalities,
+        in_channels=in_channels,
+        latent_channels=latent_channels,
+        num_res_blocks=int(model.get("encoder_num_res_blocks", 2)),
+        norm_groups=norm_groups,
+    )
+    transition = ConvGRU(
+        hidden_channels=latent_channels, input_channels=latent_channels
+    )
+    prior = DeterministicPrior(
+        latent_channels=latent_channels,
+        norm_groups=norm_groups,
+    )
+    posterior = DeterministicPosterior(
+        latent_channels=latent_channels,
+        obs_channels=latent_channels,
+        norm_groups=norm_groups,
+    )
+    decoder = Decoder(
+        latent_channels=latent_channels,
+        out_channels=1,
+        norm_groups=norm_groups,
+        predict_logvar=True,
+        logvar_min=logvar_min,
+        logvar_max=logvar_max,
+    )
+    return A2GaussianWorldModel(
         encoder=encoder,
         transition=transition,
         prior=prior,
@@ -726,6 +877,8 @@ def build_world_model(config: Mapping[str, Any]) -> nn.Module:
         return build_hierarchical_gaussian_model(config)
     if model_cfg.get("use_local_gaussian", False):
         return build_local_gaussian_model(config)
+    if model_cfg.get("use_a2_gaussian", False):
+        return build_a2_gaussian_model(config)
     return build_deterministic_model(config)
 
 

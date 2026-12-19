@@ -25,6 +25,11 @@ from sevir_hwlm.metrics.thresholds import (  # noqa: E402
     finalize_threshold_metrics,
     threshold_counts,
 )
+from sevir_hwlm.metrics.probabilistic import gaussian_crps  # noqa: E402
+from sevir_hwlm.losses.masked import (  # noqa: E402
+    average_valid_frames,
+    per_frame_masked_mean,
+)
 from sevir_hwlm.models.world_model import build_world_model  # noqa: E402
 from sevir_hwlm.trainers.checkpoint import load_torch_state  # noqa: E402
 
@@ -54,6 +59,8 @@ def main() -> None:
     model_cfg = cfg["model"]
     local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
     use_global = bool(model_cfg.get("use_global_gaussian", False))
+    a2_gaussian = bool(model_cfg.get("use_a2_gaussian", False))
+    gaussian_output = local_gaussian or a2_gaussian
 
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -115,6 +122,10 @@ def main() -> None:
     nll_valid_frames = [0.0] * n_leads
     nll_total = 0.0
     nll_total_frames = 0.0
+    crps_per_lead = [0.0] * n_leads
+    crps_valid_frames = [0.0] * n_leads
+    crps_total = 0.0
+    crps_total_frames = 0.0
     kl_sums: dict[str, float] = {}
     n_windows = 0
     t0 = time.time()
@@ -152,7 +163,7 @@ def main() -> None:
                 pred = out["pred_mean"].float()
             target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
             mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4)
-            if local_gaussian:
+            if gaussian_output:
                 per_frame, valid = gaussian_nll_per_frame(
                     pred, out["pred_logvar"].float(), target, mask
                 )
@@ -163,6 +174,21 @@ def main() -> None:
                 valid_any = valid > 0
                 nll_total += float(per_frame[valid_any].sum().item())
                 nll_total_frames += float(valid_any.sum().item())
+                crps_values = gaussian_crps(
+                    target, pred, out["pred_logvar"].float()
+                )
+                crps_frame, crps_valid = per_frame_masked_mean(
+                    crps_values, mask
+                )
+                for k in range(n_leads):
+                    finite = crps_valid[:, k] > 0
+                    crps_per_lead[k] += float(
+                        crps_frame[finite, k].sum().item()
+                    )
+                    crps_valid_frames[k] += float(finite.sum().item())
+                crps_any = crps_valid > 0
+                crps_total += float(crps_frame[crps_any].sum().item())
+                crps_total_frames += float(crps_any.sum().item())
                 for key in (
                     "kl_global",
                     "kl_local",
@@ -205,6 +231,8 @@ def main() -> None:
             if use_global
             else "local_gaussian"
             if local_gaussian
+            else "a2_gaussian"
+            if a2_gaussian
             else "deterministic"
         ),
         "dropped_modalities": effective_drop,
@@ -213,7 +241,7 @@ def main() -> None:
         "threshold_metrics": threshold_metrics,
         "elapsed_sec": time.time() - t0,
     }
-    if local_gaussian:
+    if gaussian_output:
         record["gaussian_nll"] = {
             "scale": "normalized_vil",
             "mc_samples": 1,
@@ -222,6 +250,14 @@ def main() -> None:
                 for k in range(n_leads)
             ],
             "overall": nll_total / max(nll_total_frames, 1.0),
+        }
+        record["gaussian_crps"] = {
+            "scale": "normalized_vil",
+            "per_lead": [
+                crps_per_lead[k] / max(crps_valid_frames[k], 1.0)
+                for k in range(n_leads)
+            ],
+            "overall": crps_total / max(crps_total_frames, 1.0),
         }
     if kl_sums:
         record["kl"] = {

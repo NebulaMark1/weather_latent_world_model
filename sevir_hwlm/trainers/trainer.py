@@ -28,7 +28,14 @@ from ..losses.masked import (
     masked_mse,
     per_frame_masked_mean,
 )
-from ..metrics.probabilistic import ensemble_crps
+from ..metrics.probabilistic import (
+    ensemble_crps,
+    gaussian_crps,
+    gaussian_mixture_crps,
+    gaussian_mixture_crps_u_statistic,
+    regional_gaussian_mixture_moments,
+    regional_mean,
+)
 from ..models.gaussian import clamp_logvar
 from ..models.world_model import build_world_model, load_stage_a_weights
 from .checkpoint import (
@@ -145,6 +152,9 @@ class WorldModelTrainer:
         )
         self.reconstruction = bool(self.model_cfg.get("reconstruction", True))
         self.loss_mode = str(self.training.get("loss_mode", "mse_mae"))
+        self.use_a2_gaussian = bool(
+            self.model_cfg.get("use_a2_gaussian", False)
+        )
         self.kl_beta_max = float(self.training.get("kl_beta_max", 0.0))
         self.kl_warmup_epochs = int(self.training.get("kl_warmup_epochs", 0))
         self.kl_free_nats = float(self.training.get("kl_free_nats", 0.0))
@@ -155,6 +165,40 @@ class WorldModelTrainer:
         self.validation_seed = int(
             self.training.get("validation_seed", self.seed + 100003)
         )
+        self.train_mc_samples = int(
+            self.training.get("train_mc_samples", 1)
+        )
+        if self.train_mc_samples <= 0:
+            raise ValueError("training.train_mc_samples must be positive")
+        self.lambda_region = float(self.training.get("lambda_region", 0.0))
+        self.region_loss_scales = [
+            int(value)
+            for value in self.training.get(
+                "region_loss_scales", [8, 32, 64]
+            )
+        ]
+        region_weights = self.training.get("region_loss_weights")
+        if region_weights is None:
+            self.region_loss_weights = [
+                1.0 for _ in self.region_loss_scales
+            ]
+        else:
+            self.region_loss_weights = [
+                float(value) for value in region_weights
+            ]
+        if len(self.region_loss_weights) != len(self.region_loss_scales):
+            raise ValueError(
+                "region_loss_weights must match region_loss_scales"
+            )
+        self.region_loss_type = str(
+            self.training.get("regional_crps_type", "u_statistic")
+        )
+        if self.region_loss_type not in {
+            "u_statistic",
+            "finite_mixture",
+            "gaussian",
+        }:
+            raise ValueError("training.regional_crps_type is invalid")
 
         self._set_seed()
 
@@ -244,6 +288,7 @@ class WorldModelTrainer:
             raise NotImplementedError("mask input channels are not implemented yet")
         local = bool(self.model_cfg.get("use_local_gaussian", False))
         use_global = bool(self.model_cfg.get("use_global_gaussian", False))
+        use_a2 = bool(self.model_cfg.get("use_a2_gaussian", False))
         if use_global and not local:
             raise ValueError(
                 "hierarchical Gaussian requires use_local_gaussian: true"
@@ -251,13 +296,32 @@ class WorldModelTrainer:
         loss_mode = str(self.training.get("loss_mode", "mse_mae"))
         if self.training.get("kl_reduction", "mean") not in {"sum", "mean"}:
             raise ValueError("training.kl_reduction must be 'sum' or 'mean'")
-        if local and loss_mode != "nll_kl":
+        if use_a2 and (local or use_global):
+            raise ValueError(
+                "A2 Gaussian requires use_local_gaussian=false and "
+                "use_global_gaussian=false"
+            )
+        if use_a2 and loss_mode != "gaussian_nll":
+            raise ValueError("A2 Gaussian requires training.loss_mode='gaussian_nll'")
+        if local and use_a2:
+            raise ValueError("use_local_gaussian and use_a2_gaussian are exclusive")
+        if local and not use_a2 and loss_mode != "nll_kl":
             raise ValueError(
                 "local Gaussian RSSM requires training.loss_mode='nll_kl'"
             )
-        if not local and loss_mode != "mse_mae":
+        if not local and not use_a2 and loss_mode != "mse_mae":
             raise ValueError(
                 "deterministic Stage A requires training.loss_mode='mse_mae'"
+            )
+        train_mc = int(self.training.get("train_mc_samples", 1))
+        if train_mc <= 0:
+            raise ValueError("training.train_mc_samples must be positive")
+        lambda_region = float(self.training.get("lambda_region", 0.0))
+        if use_a2 and train_mc != 1:
+            raise ValueError("A2 requires training.train_mc_samples=1")
+        if lambda_region > 0 and local and train_mc < 2:
+            raise ValueError(
+                "stochastic regional CRPS requires training.train_mc_samples>=2"
             )
         if self.data_cfg.get("target_modality", "vil") != "vil":
             raise ValueError("v1 only supports VIL as the target modality")
@@ -552,6 +616,62 @@ class WorldModelTrainer:
         terms["total"] = total
         return terms
 
+    def _regional_loss(
+        self,
+        outs: list[Mapping[str, torch.Tensor]],
+        batch: Mapping[str, Any],
+    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        """Differentiable multi-scale regional CRPS supervision."""
+        target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
+        target_mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4).bool()
+        if len(outs) < 2 and not self.use_a2_gaussian:
+            raise ValueError(
+                "regional U-statistic loss requires at least two rollouts"
+            )
+        component_means = torch.stack(
+            [out["pred_mean"].float() for out in outs], dim=0
+        )
+        component_logvars = torch.stack(
+            [out["pred_logvar"].float() for out in outs], dim=0
+        )
+        total = target.new_zeros(())
+        per_scale: dict[str, torch.Tensor] = {}
+        for scale, weight in zip(
+            self.region_loss_scales, self.region_loss_weights
+        ):
+            moments = regional_gaussian_mixture_moments(
+                component_means,
+                component_logvars,
+                target_mask,
+                scale,
+                return_components=True,
+            )
+            target_region, counts = regional_mean(
+                target, target_mask, scale
+            )
+            region_means = moments["component_means"]
+            region_vars = moments["component_vars"]
+            if self.use_a2_gaussian:
+                losses = gaussian_mixture_crps(
+                    target_region, region_means, region_vars
+                )
+            elif self.region_loss_type == "finite_mixture":
+                losses = gaussian_mixture_crps(
+                    target_region, region_means, region_vars
+                )
+            else:
+                losses = gaussian_mixture_crps_u_statistic(
+                    target_region, region_means, region_vars
+                )
+            valid = counts > 0
+            if bool(valid.any().item()):
+                loss_scale = (losses * valid).sum() / valid.sum()
+            else:
+                loss_scale = losses.sum() * 0.0
+            per_scale[f"region_loss_r{scale}"] = loss_scale
+            total = total + float(weight) * loss_scale
+        return total, per_scale
+
     # --------------------------------------------------------------- loops
     @torch.no_grad()
     def _validate_deterministic(self) -> dict[str, float]:
@@ -566,6 +686,39 @@ class WorldModelTrainer:
                     out, batch, include_recon=False, kl_beta=0.0
                 )
             bs = int(batch["vil_target"].shape[0])
+            for key, value in terms.items():
+                sums[key] = sums.get(key, 0.0) + float(value.item()) * bs
+            n_samples += bs
+        self.model.train()
+        return {key: value / max(n_samples, 1) for key, value in sums.items()}
+
+    @torch.no_grad()
+    def _validate_a2(self) -> dict[str, float]:
+        """Analytic Gaussian validation for A2; no repeated backbone forward."""
+        self.model.eval()
+        sums: dict[str, float] = {}
+        n_samples = 0
+        for batch in self.val_loader:
+            batch = self._to_device(batch)
+            with self._autocast():
+                out = self.model(**self._model_inputs(batch), reconstruct=False)
+                terms = self._loss_terms(
+                    out, batch, include_recon=False, kl_beta=0.0
+                )
+                target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
+                target_mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4)
+                crps = gaussian_crps(
+                    target,
+                    out["pred_mean"].float(),
+                    out["pred_logvar"].float(),
+                )
+                crps_frame, crps_valid = per_frame_masked_mean(
+                    crps, target_mask
+                )
+                terms["forecast_crps"] = average_valid_frames(
+                    crps_frame, crps_valid
+                )
+            bs = int(target.shape[0])
             for key, value in terms.items():
                 sums[key] = sums.get(key, 0.0) + float(value.item()) * bs
             n_samples += bs
@@ -702,6 +855,8 @@ class WorldModelTrainer:
 
     @torch.no_grad()
     def validate(self) -> dict[str, float]:
+        if self.use_a2_gaussian:
+            return self._validate_a2()
         if bool(self.model_cfg.get("use_local_gaussian", False)):
             return self._validate_probabilistic()
         return self._validate_deterministic()
@@ -736,10 +891,41 @@ class WorldModelTrainer:
                     return "preempted"
 
                 batch = self._to_device(batch)
+                rollout_count = (
+                    1 if self.use_a2_gaussian else self.train_mc_samples
+                )
+                rollout_outs: list[Mapping[str, torch.Tensor]] = []
+                rollout_terms: list[dict[str, torch.Tensor]] = []
                 with self._autocast():
-                    out = self.model(**self._model_inputs(batch))
-                    terms = self._loss_terms(
-                        out, batch, include_recon=True, kl_beta=self._kl_beta()
+                    for _ in range(rollout_count):
+                        out = self.model(**self._model_inputs(batch))
+                        rollout_terms.append(
+                            self._loss_terms(
+                                out,
+                                batch,
+                                include_recon=True,
+                                kl_beta=self._kl_beta(),
+                            )
+                        )
+                        compact_out = {"pred_mean": out["pred_mean"]}
+                        if "pred_logvar" in out:
+                            compact_out["pred_logvar"] = out["pred_logvar"]
+                        rollout_outs.append(compact_out)
+                terms = {
+                    key: torch.stack(
+                        [term[key] for term in rollout_terms]
+                    ).mean()
+                    for key in rollout_terms[0]
+                }
+                if self.lambda_region > 0:
+                    region_loss, region_terms = self._regional_loss(
+                        rollout_outs, batch
+                    )
+                    terms["region_loss"] = region_loss
+                    terms.update(region_terms)
+                    terms["total"] = (
+                        terms["total"]
+                        + self.lambda_region * region_loss
                     )
                 loss = terms["total"]
 
@@ -777,6 +963,10 @@ class WorldModelTrainer:
                     )
                     if "kl_used" in terms:
                         message += f"kl={float(terms['kl_used'].item()):.5f} "
+                    if "region_loss" in terms:
+                        message += (
+                            f"region={float(terms['region_loss'].item()):.5f} "
+                        )
                     message += (
                         f"grad={float(grad_norm):.3f} lr={lr:.2e} "
                         f"elapsed={now - last_log_time:.1f}s"

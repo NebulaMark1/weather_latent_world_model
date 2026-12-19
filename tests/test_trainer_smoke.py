@@ -98,6 +98,30 @@ class TinyGaussianModel(TinyModel):
         return out
 
 
+class TinyA2Model(TinyModel):
+    def forward(
+        self,
+        vil,
+        ir069=None,
+        ir107=None,
+        target=None,
+        reconstruct=None,
+        sample=None,
+    ):
+        b, c, t, h, w = vil.shape
+        base = torch.sigmoid(vil[:, :, -1:]) + self.bias
+        pred_mean = base.permute(0, 2, 1, 3, 4).expand(b, 12, c, h, w)
+        out = {
+            "pred_mean": pred_mean,
+            "pred_logvar": torch.zeros_like(pred_mean),
+        }
+        if reconstruct is not False:
+            recon = torch.sigmoid(vil.permute(0, 2, 1, 3, 4)) + self.bias
+            out["recon_mean"] = recon
+            out["recon_logvar"] = torch.zeros_like(recon)
+        return out
+
+
 class AlternatingGaussianModel(TinyGaussianModel):
     """Test model with two distinct component means per validation batch."""
 
@@ -245,6 +269,54 @@ def test_local_gaussian_trainer_smoke(tmp_path, monkeypatch) -> None:
     assert "val_forecast_mae" in line
 
 
+def test_a2_trainer_smoke(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        trainer_module,
+        "create_dataset",
+        lambda config, split, **kwargs: TinyDataset(),
+    )
+    monkeypatch.setattr(
+        trainer_module,
+        "build_world_model",
+        lambda config: TinyA2Model(),
+    )
+    cfg = _config(tmp_path, "a2_gaussian.yaml")
+    cfg["training"]["epochs"] = 1
+    out_dir = tmp_path / "run_a2"
+    trainer = WorldModelTrainer(cfg, out_dir, device="cpu")
+    assert trainer.train() == "complete"
+    line = json.loads((out_dir / "metrics.jsonl").read_text().splitlines()[0])
+    assert "val_forecast_crps" in line
+    assert "val_forecast_nll" in line
+    assert not any(key.startswith("val_kl_") for key in line)
+
+
+def test_a2_regional_gaussian_crps_trainer_smoke(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        trainer_module,
+        "create_dataset",
+        lambda config, split, **kwargs: TinyDataset(),
+    )
+    monkeypatch.setattr(
+        trainer_module,
+        "build_world_model",
+        lambda config: TinyA2Model(),
+    )
+    cfg = _config(tmp_path, "a2_gaussian.yaml")
+    cfg["training"]["epochs"] = 1
+    cfg["training"]["lambda_region"] = 0.1
+    cfg["training"]["region_loss_scales"] = [4, 8]
+    out_dir = tmp_path / "run_a2_region"
+    trainer = WorldModelTrainer(cfg, out_dir, device="cpu")
+    assert trainer.train() == "complete"
+    line = json.loads((out_dir / "metrics.jsonl").read_text().splitlines()[0])
+    assert "train_region_loss" in line
+    assert "train_region_loss_r4" in line
+    assert "train_region_loss_r8" in line
+
+
 def test_validation_mixture_metrics_and_rng_isolation(
     tmp_path, monkeypatch
 ) -> None:
@@ -349,3 +421,30 @@ def test_hierarchical_trainer_smoke(tmp_path, monkeypatch) -> None:
     assert "val_kl_local" in line
     assert "val_kl_used" in line
     assert "val_kl_total_per_dim" in line
+
+
+def test_hierarchical_regional_crps_trainer_smoke(
+    tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        trainer_module,
+        "create_dataset",
+        lambda config, split, **kwargs: TinyDataset(),
+    )
+    monkeypatch.setattr(
+        trainer_module,
+        "build_world_model",
+        lambda config: TinyHierarchicalModel(),
+    )
+    cfg = _config(tmp_path, "hierarchical_rssm.yaml")
+    cfg["training"]["epochs"] = 1
+    cfg["training"]["train_mc_samples"] = 2
+    cfg["training"]["lambda_region"] = 0.1
+    cfg["training"]["region_loss_scales"] = [4, 8]
+    out_dir = tmp_path / "run_region"
+    trainer = WorldModelTrainer(cfg, out_dir, device="cpu")
+    assert trainer.train() == "complete"
+    line = json.loads((out_dir / "metrics.jsonl").read_text().splitlines()[0])
+    assert "train_region_loss" in line
+    assert "train_region_loss_r4" in line
+    assert "train_region_loss_r8" in line

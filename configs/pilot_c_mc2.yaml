@@ -1,0 +1,8 @@
+extends: hierarchical_rssm.yaml
+
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6
+  train_mc_samples: 2
+  lambda_region: 0.0

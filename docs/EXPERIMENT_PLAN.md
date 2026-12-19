@@ -127,7 +127,7 @@
   507.09）略差；no-loading hierarchical 消融结果混合（NLL/MSE 略差，threshold
   CSI/SUCR/BIAS 略好，两个 checkpoint 的 global KL 都约 0.005）。Energy Score
   已改为 p=1 并加入 latent/decoder variance decomposition；MC validation 使用
-  `training.val_mc_samples`、固定 validation seed 并恢复训练 RNG。当前测试总数 77。
+  `training.val_mc_samples`、固定 validation seed 并恢复训练 RNG。当前测试总数 85。
 
 ## 2026-12-18 讨论后的方向调整
 

@@ -11,10 +11,11 @@ P0.4 exact regional probability / spatial-dependence results 见
 [P0_4_RESULTS.md](P0_4_RESULTS.md)。
 研究主线“不确定性表示 vs 观测更新”见
 [RESEARCH_VISION.md](RESEARCH_VISION.md)。
+P1/P1.5/P1.6 执行计划与状态见 [P1_P1_5_PLAN.md](P1_P1_5_PLAN.md)。
 
 ## 1. 当前事实与判断
 
-- 工程链路（数据、模型、训练/恢复、概率评估、消融）已经实现，当前 77 个
+- 工程链路（数据、模型、训练/恢复、概率评估、消融）已经实现，当前 85 个
   pytest 通过。
 - 2018 random train / 2019 storm val 的 staged pilot 中：
   - Stage A（确定性多模态）点预测最好；

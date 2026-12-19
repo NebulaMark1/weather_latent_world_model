@@ -182,6 +182,10 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
 结果见 `P0_4_RESULTS.md`。P1、P1.5、P2–P5 尚未开始。研究主线见
 `RESEARCH_VISION.md`。
 
+2026-12-19 后续进展：P1 A2 模型/训练/validation 与 P1.5 U-statistic 区域
+CRPS/训练集成已实现，首批训练配置已创建并开始排队；详见
+`P1_P1_5_PLAN.md`。
+
 ## P0 实现定义（2026-12-18）
 
 - 区域 R 采用非重叠的 r×r tile；r=[1,4,8,16,32,64]，384 可被整除。

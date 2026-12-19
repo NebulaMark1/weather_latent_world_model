@@ -1,0 +1,11 @@
+extends: ablation_hier_no_loading.yaml
+
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6
+  train_mc_samples: 2
+  lambda_region: 1.0
+  region_loss_scales: [8, 32, 64]
+  region_loss_weights: [1.0, 1.0, 1.0]
+  regional_crps_type: u_statistic

@@ -1,0 +1,8 @@
+extends: a2_gaussian.yaml
+
+# A2 baseline on dev_scale1254; initialize from the Stage A 1,254-event
+# checkpoint with --init-from.  Uses analytic Gaussian validation.
+training:
+  epochs: 20
+  max_val_windows: 256
+  early_stopping_patience: 6

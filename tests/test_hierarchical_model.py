@@ -6,6 +6,11 @@ import torch
 
 from sevir_hwlm.config import load_config
 from sevir_hwlm.losses.gaussian_nll import masked_gaussian_nll
+from sevir_hwlm.metrics.probabilistic import (
+    gaussian_mixture_crps_u_statistic,
+    regional_gaussian_mixture_moments,
+    regional_mean,
+)
 from sevir_hwlm.models.conv_gru import ConvGRU
 from sevir_hwlm.models.decoder import Decoder
 from sevir_hwlm.models.dynamics import LocalGaussianPosterior, LocalGaussianPrior
@@ -265,6 +270,47 @@ def test_hierarchical_builder_and_stage_a_loading() -> None:
     missing = load_stage_a_weights(tiny, det.state_dict())
     assert missing
     assert any("global" in key or "loading" in key or "logvar" in key for key in missing)
+
+
+def test_regional_u_crps_gradients_reach_latent_and_loading() -> None:
+    torch.manual_seed(0)
+    model = _hierarchical_model().eval()
+    vil = torch.randn(1, 1, 13, 32, 32)
+    ir069 = torch.randn(1, 1, 13, 32, 32)
+    ir107 = torch.randn(1, 1, 13, 32, 32)
+    target = torch.rand(1, 12, 1, 32, 32)
+    mask = torch.ones(1, 12, 1, 32, 32, dtype=torch.bool)
+    outs = [model(vil, ir069, ir107) for _ in range(2)]
+    means = torch.stack([out["pred_mean"] for out in outs], dim=0)
+    logvars = torch.stack([out["pred_logvar"] for out in outs], dim=0)
+    moments = regional_gaussian_mixture_moments(
+        means, logvars, mask, 4, return_components=True
+    )
+    target_region, _ = regional_mean(target, mask, 4)
+    losses = gaussian_mixture_crps_u_statistic(
+        target_region,
+        moments["component_means"],
+        moments["component_vars"],
+    )
+    losses.mean().backward()
+    for component in (
+        "encoder",
+        "transition",
+        "prior",
+        "posterior",
+        "decoder",
+        "global_prior",
+        "global_posterior",
+        "loading_prior",
+        "loading_posterior",
+    ):
+        grads = [
+            p.grad
+            for p in getattr(model, component).parameters()
+            if p.grad is not None
+        ]
+        assert grads, component
+        assert any(g.abs().sum() > 0 for g in grads), component
 
 
 def test_hierarchical_no_global_loading_ablation() -> None:
