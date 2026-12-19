@@ -840,7 +840,6 @@ def main() -> None:
                     dtype=torch.float32,
                 )
                 component_logvars = torch.empty_like(component_means)
-            shared_noise: torch.Tensor | None = None
             for sample in range(mc_samples):
                 if not (use_a2 and sample > 0):
                     with torch.amp.autocast(
@@ -878,8 +877,14 @@ def main() -> None:
                 )
                 epsilon = torch.randn_like(pred_mean)
                 if use_a2 and shared_noise_rho > 0:
-                    if shared_noise is None:
-                        shared_noise = torch.randn_like(pred_mean)
+                    # One scalar shared noise per member/lead, broadcast over
+                    # space.  Drawing a new one for every member is what makes
+                    # the region-mean variance contain rho * (sum sigma)^2.
+                    shared_noise = torch.randn(
+                        (*pred_mean.shape[:3], 1, 1),
+                        device=pred_mean.device,
+                        dtype=pred_mean.dtype,
+                    )
                     noise = (
                         math.sqrt(1.0 - shared_noise_rho) * epsilon
                         + math.sqrt(shared_noise_rho) * shared_noise

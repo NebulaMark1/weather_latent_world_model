@@ -76,6 +76,43 @@ A2 增加了逐像素条件不确定性，但没有 global/local latent 空间�
   尚无结果。
 - B、C-no-loading、C + regional U-CRPS 的最终结果以及 P1.5 对照仍待训练完成。
 
+### 4.1 P1.6 shared-noise 修正结果（A2，128 windows）
+
+第一版 shared-noise 采样把 g 处理成了“同一批内所有成员共享、且逐像素
+独立”的噪声，不符合区域方差公式；已改为“每个 member、每个 lead 一个标量
+g，跨空间共享”，并重跑。下面的结果是修正后的。
+
+r=64 full-region：
+
+| rho | coverage 90% | regional CRPS | regional sample variance |
+| ---: | ---: | ---: | ---: |
+| 0 | 0.0588 | 0.01898 | 1.76e-6 |
+| 0.01 | 0.3057 | 0.01707 | 4.89e-5 |
+| 0.05 | 0.5868 | 0.01549 | 2.38e-4 |
+| 0.10 | 0.7281 | 0.01501 | 4.74e-4 |
+| 0.25 | 0.8784 | 0.01516 | 1.18e-3 |
+| 0.50 | 0.9432 | 0.01635 | 2.36e-3 |
+
+- pixel MSE 完全不变（448.82）；pixel ensemble CRPS 从 0.03178 到 0.03181
+  基本不变；
+- 区域 coverage 从严重不足变为接近 nominal（rho=0.25 时 0.878）；
+  区域 CRPS 在 rho=0.10–0.25 最好；
+- 同一批 rho 下，像素指标基本不变但区域指标显著改善，说明缺少的主要是
+  空间共享相关性，而不是逐像素方差；
+- 注意：JSON 中的 regional `spread_skill_ratio` 仍由 component variance 计算，
+  shared-noise 下应改用 `sample_variance` 派生；该指标尚未单独改口径。
+
+### 4.2 C 训练早期状态
+
+- C original：epoch 2 best（val NLL -2.4012），epoch 8 early stop；
+- C + regional U-CRPS：epoch 2 best（val NLL -2.3552），epoch 8 early stop；
+  train region loss 约 0.06–0.07；
+- 两者目前差距不足以判断 regional loss 有效；需要 128-window regional
+  评估。C 训练存在明显梯度尖峰和较高 val NLL 波动。
+- C-no-loading original/regional 仍在运行：当前 best 分别约为 epoch 3
+  （val NLL -2.6317）与 epoch 5（val NLL -2.58）；本轮尚未结束。
+- C original/regional 的 128-window regional 评估已启动（job 1356）。
+
 ## 5. 结论与下一步
 
 1. A2 基线已建立：确定性 latent + Gaussian decoder 提高了 pixel-level

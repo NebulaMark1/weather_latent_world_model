@@ -106,9 +106,9 @@ training seed 与 latent MC 误差。
 - A2 original：`outputs/a2-scale1254-lr1e4-v1/`，训练与完整 val 评估完成；
   结果见 `P1_RESULTS.md`；
 - C original（MC=2, lambda=0）：`outputs/c-mc2-scale1254-b2-v1/`，batch=2
-  background 运行中（job 1340）；
+  background 已 early-stop（best epoch 2）；
 - C + regional U-CRPS（MC=2）：`outputs/c-region-u-mc2-scale1254-b2-v1/`，
-  batch=2 background 运行中（job 1341）；
+  batch=2 background 已 early-stop（best epoch 2）；
 - C-no-loading original（MC=2）：`outputs/cnoload-mc2-scale1254-b2-v1/`，
   batch=2 background 排队（job 1343）；
 - C-no-loading + regional U-CRPS（MC=2）：
@@ -117,6 +117,8 @@ training seed 与 latent MC 误差。
 - 之前 batch=4 的 C/C-no-loading MC=2 任务在 31.4 GB GPU 上 OOM；
   batch 差异是当前训练预算匹配的限制，后续需要 gradient accumulation 或
   更省内存的 regional loss 实现来对齐有效 batch size；
+- 128-window regional 评估 job 1356 已启动，用于比较 C original 与
+  C + regional U-CRPS；
 - B / finite-mixture / A2+regional 尚未提交。
 
 ## P1.6：Shared-noise inference-only control
@@ -133,7 +135,10 @@ training seed 与 latent MC 误差。
 保持逐像素均值和方差不变，作为“简单共享相关性”对照，检验学习型 latent
 在区域概率和跨区域更新上的额外价值。evaluator 已实现
 `--shared-noise-rho`（A2 only）与解析 `regional_shared_noise_variance`
-helper；128-window rho 网格任务已提交（job 1346），尚无结果。
+helper；128-window rho 网格已完成（job 1346）。修正后的 shared-noise 结果：
+A2 r=64 coverage 从 0.059（rho=0）
+提升到 0.878（rho=0.25），regional CRPS 0.0190→0.0152，pixel MSE 不变；
+详见 `P1_RESULTS.md` 的 4.1 节。
 
 ## P2 / P3
 
