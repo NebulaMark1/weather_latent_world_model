@@ -56,7 +56,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--split", default="val")
-    parser.add_argument("--max-windows", type=int, default=128)
+    parser.add_argument(
+        "--max-windows",
+        type=int,
+        default=None,
+        help=(
+            "legacy subsample size when no manifest CSV is supplied; "
+            "with --manifest-csv all listed windows are read by default"
+        ),
+    )
     parser.add_argument(
         "--manifest-csv",
         default=None,
@@ -104,10 +112,13 @@ def main() -> None:
     if device.type == "cuda":
         torch.cuda.manual_seed_all(seed)
 
+    max_windows = args.max_windows
+    if max_windows is None and not args.manifest_csv:
+        max_windows = 128
     dataset = create_dataset(
         cfg,
         args.split,
-        max_windows=args.max_windows,
+        max_windows=max_windows,
         manifest_path=args.manifest_csv,
         seed=seed,
     )

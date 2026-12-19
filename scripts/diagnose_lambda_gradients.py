@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Gradient-norm/cosine diagnostics for forecast NLL vs regional U-CRPS."""
+"""Per-event gradient diagnostics for forecast NLL vs Trainer regional loss."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import pandas as pd
 import torch
 from torch.utils.data import DataLoader
 
@@ -17,15 +19,10 @@ sys.path.insert(0, str(ROOT))
 
 from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E402
 from sevir_hwlm.losses.gaussian_nll import masked_gaussian_nll  # noqa: E402
-from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
-    gaussian_mixture_crps,
-    gaussian_mixture_crps_u_statistic,
-    regional_gaussian_mixture_moments,
-    regional_mean,
-)
 from sevir_hwlm.models.gaussian import clamp_logvar  # noqa: E402
 from sevir_hwlm.models.world_model import build_world_model  # noqa: E402
 from sevir_hwlm.trainers.checkpoint import load_torch_state  # noqa: E402
+from sevir_hwlm.trainers.trainer import WorldModelTrainer  # noqa: E402
 
 
 def _module_group(model: torch.nn.Module, name: str) -> list[torch.nn.Parameter]:
@@ -50,7 +47,7 @@ def _module_group(model: torch.nn.Module, name: str) -> list[torch.nn.Parameter]
     elif name == "decoder_mean":
         modules = [model.decoder.net]
     elif name == "decoder_logvar":
-        modules = [model.decoder.logvar_head]
+        modules = [getattr(model.decoder, "logvar_head", None)]
     else:
         raise ValueError(name)
     params = []
@@ -77,43 +74,103 @@ def _flat_grad(
         for grad in grads
         if grad is not None
     ]
-    if not flat:
-        return torch.zeros(1)
-    return torch.cat(flat)
+    return torch.cat(flat) if flat else torch.zeros(1)
+
+
+class _RegionalLossProxy:
+    """Only the attributes used by WorldModelTrainer._regional_loss."""
+
+    def __init__(self, cfg: dict[str, Any], *, use_a2: bool) -> None:
+        training = cfg["training"]
+        self.use_a2_gaussian = bool(use_a2)
+        self.region_loss_scales = [
+            int(value)
+            for value in training.get(
+                "region_loss_scales", [8, 32, 64]
+            )
+        ]
+        self.region_loss_weights = [
+            float(value)
+            for value in training.get(
+                "region_loss_weights",
+                [1.0 for _ in self.region_loss_scales],
+            )
+        ]
+        self.region_loss_type = str(
+            training.get("regional_crps_type", "u_statistic")
+        )
+
+
+def _summarize(values: list[float]) -> dict[str, float | int | None]:
+    finite = [value for value in values if value is not None and
+              np.isfinite(value)]
+    if not finite:
+        return {
+            "n": 0,
+            "median": None,
+            "q25": None,
+            "q75": None,
+            "mean": None,
+            "min": None,
+            "max": None,
+            "negative_fraction": None,
+        }
+    arr = np.asarray(finite, dtype=float)
+    return {
+        "n": int(len(arr)),
+        "median": float(np.median(arr)),
+        "q25": float(np.percentile(arr, 25)),
+        "q75": float(np.percentile(arr, 75)),
+        "mean": float(arr.mean()),
+        "min": float(arr.min()),
+        "max": float(arr.max()),
+        "negative_fraction": float((arr < 0).mean()),
+    }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--manifest-csv", default=None)
-    parser.add_argument("--max-windows", type=int, default=2)
+    parser.add_argument("--max-events", type=int, default=16)
     parser.add_argument("--mc-samples", type=int, default=2)
-    parser.add_argument("--scales", nargs="+", type=int, default=[8, 32, 64])
     parser.add_argument("--device", default=None)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--event-csv", required=True)
+    parser.add_argument("--summary-json", required=True)
     args = parser.parse_args()
 
     checkpoint = load_torch_state(args.checkpoint)
     cfg = checkpoint["config"]
-    model = build_world_model(cfg).to(
+    device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
+    model = build_world_model(cfg).to(device)
     model.load_state_dict(checkpoint["model"])
     model.eval()
     use_a2 = bool(cfg["model"].get("use_a2_gaussian", False))
     use_global = bool(cfg["model"].get("use_global_gaussian", False))
-    device = next(model.parameters()).device
     torch.manual_seed(int(args.seed))
     if device.type == "cuda":
         torch.cuda.manual_seed_all(int(args.seed))
     dataset = create_dataset(
         cfg,
         "val",
-        max_windows=None if args.manifest_csv else args.max_windows,
+        max_windows=args.max_events,
         manifest_path=args.manifest_csv,
         seed=int(args.seed),
     )
+    unique_events = {
+        str(value)
+        for value in getattr(dataset, "manifest", pd.DataFrame())[
+            "event_id"
+        ].astype(str).tolist()
+    } if hasattr(dataset, "manifest") else set()
+    if len(unique_events) < args.max_events:
+        raise SystemExit(
+            f"need at least {args.max_events} distinct events, got "
+            f"{len(unique_events)}"
+        )
     loader = DataLoader(
         dataset,
         batch_size=1,
@@ -124,9 +181,8 @@ def main() -> None:
     input_modalities = tuple(
         cfg["data"].get("input_modalities", ("vil", "ir069", "ir107"))
     )
-    groups = {
-        name: _module_group(model, name)
-        for name in (
+    groups = {}
+    for name in (
             "global_prior",
             "global_posterior",
             "loading_prior",
@@ -135,20 +191,23 @@ def main() -> None:
             "local_logvar",
             "decoder_mean",
             "decoder_logvar",
-        )
+        ):
         if (
             name not in {"global_prior", "global_posterior",
                          "loading_prior", "loading_posterior"}
             or use_global
-        )
-    }
-    forecast_losses = []
-    regional_losses = []
-    group_stats: dict[str, dict[str, list[Any]]] = {
+        ):
+            params = _module_group(model, name)
+            if params:
+                groups[name] = params
+    proxy = _RegionalLossProxy(cfg, use_a2=use_a2)
+    rows = []
+    event_values: dict[str, dict[str, list[Any]]] = {
         name: {
-            "forecast_grad_norm": [],
-            "regional_grad_norm": [],
+            "ratio": [],
             "cosine": [],
+            "forecast_norm": [],
+            "regional_norm": [],
         }
         for name in groups
     }
@@ -177,49 +236,32 @@ def main() -> None:
             component_means.append(means)
             component_logvars.append(logvars)
             forecast_terms.append(
-                masked_gaussian_nll(
-                    means, logvars, target, target_mask
-                )
+                masked_gaussian_nll(means, logvars, target, target_mask)
             )
         forecast_loss = torch.stack(forecast_terms).mean()
-        region_terms = []
-        for scale in args.scales:
-            moments = regional_gaussian_mixture_moments(
-                torch.stack(component_means, dim=0),
-                torch.stack(component_logvars, dim=0),
-                target_mask,
-                int(scale),
-                return_components=True,
-            )
-            target_region, _ = regional_mean(
-                target, target_mask, int(scale)
-            )
-            if use_a2:
-                loss = gaussian_mixture_crps(
-                    target_region,
-                    moments["component_means"],
-                    moments["component_vars"],
+        region_loss, _ = WorldModelTrainer._regional_loss(
+            proxy,
+            [
+                {
+                    "pred_mean": means,
+                    "pred_logvar": logvars,
+                }
+                for means, logvars in zip(
+                    component_means, component_logvars
                 )
-            else:
-                loss = gaussian_mixture_crps_u_statistic(
-                    target_region,
-                    moments["component_means"],
-                    moments["component_vars"],
-                )
-            region_terms.append(loss.mean())
-        region_loss = torch.stack(region_terms).mean()
-        forecast_losses.append(forecast_loss.detach())
-        regional_losses.append(region_loss.detach())
-        # Compute gradients for each loss on the same forward graph.
-        for group_name, params in groups.items():
+            ],
+            batch,
+        )
+        event_id = str(batch["event_id"][0])
+        window_id = str(batch["window_id"][0])
+        for name, params in groups.items():
             flat_f = _flat_grad(
                 forecast_loss, params, retain_graph=True
             )
-            flat_r = _flat_grad(
-                region_loss, params, retain_graph=True
-            )
+            flat_r = _flat_grad(region_loss, params, retain_graph=True)
             norm_f = float(flat_f.norm().item())
             norm_r = float(flat_r.norm().item())
+            ratio = norm_r / norm_f if norm_f > 0 else None
             cosine = (
                 float(
                     torch.nn.functional.cosine_similarity(
@@ -229,51 +271,66 @@ def main() -> None:
                 if norm_f > 0 and norm_r > 0
                 else None
             )
-            group_stats[group_name][
-                "forecast_grad_norm"
-            ].append(norm_f)
-            group_stats[group_name][
-                "regional_grad_norm"
-            ].append(norm_r)
-            group_stats[group_name]["cosine"].append(
-                cosine
+            rows.append(
+                {
+                    "event_id": event_id,
+                    "window_id": window_id,
+                    "group": name,
+                    "forecast_grad_norm": norm_f,
+                    "regional_grad_norm": norm_r,
+                    "grad_ratio": ratio,
+                    "cosine": cosine,
+                    "forecast_nll": float(
+                        forecast_loss.detach().item()
+                    ),
+                    "regional_loss": float(
+                        region_loss.detach().item()
+                    ),
+                }
             )
-        # Avoid duplicate graph retention beyond these two loss checks.
+            event_values[name]["ratio"].append(ratio)
+            event_values[name]["cosine"].append(cosine)
+            event_values[name]["forecast_norm"].append(norm_f)
+            event_values[name]["regional_norm"].append(norm_r)
         for param in model.parameters():
             param.grad = None
 
-    # This loop is intentionally simple; retain_graph is safe because only
-    # two autograd.grad calls are made per group before the next graph.
+    event_csv = Path(args.event_csv)
+    event_csv.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(event_csv, index=False)
     summary = {
         "checkpoint": str(args.checkpoint),
-        "mc_samples": 1 if use_a2 else int(args.mc_samples),
-        "max_windows": len(dataset),
-        "scales": list(args.scales),
-        "forecast_nll_mean": float(
-            torch.stack(forecast_losses).mean().detach().cpu()
-        ),
-        "regional_loss_mean": float(
-            torch.stack(regional_losses).mean().detach().cpu()
-        ),
+        "config": {
+            "scales": proxy.region_loss_scales,
+            "weights": proxy.region_loss_weights,
+            "regional_crps_type": proxy.region_loss_type,
+            "mc_samples": 1 if use_a2 else int(args.mc_samples),
+            "max_events": int(args.max_events),
+            "manifest_csv": args.manifest_csv,
+            "use_a2": use_a2,
+        },
+        "n_events": len(unique_events),
         "groups": {
             name: {
-                "forecast_grad_norm": (
-                    sum(values["forecast_grad_norm"])
-                    / len(values["forecast_grad_norm"])
+                "ratio": _summarize(values["ratio"]),
+                "cosine": _summarize(values["cosine"]),
+                "forecast_grad_norm": _summarize(
+                    values["forecast_norm"]
                 ),
-                "regional_grad_norm": (
-                    sum(values["regional_grad_norm"])
-                    / len(values["regional_grad_norm"])
+                "regional_grad_norm": _summarize(
+                    values["regional_norm"]
                 ),
-                "cosine": values["cosine"],
             }
-            for name, values in group_stats.items()
+            for name, values in event_values.items()
         },
     }
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    json.dump(summary, open(out, "w", encoding="utf-8"), indent=2)
-    print(f"wrote {out}")
+    summary_path = Path(args.summary_json)
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    summary_path.write_text(
+        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"wrote {event_csv} ({len(rows)} rows)")
+    print(f"wrote {summary_path}")
 
 
 if __name__ == "__main__":

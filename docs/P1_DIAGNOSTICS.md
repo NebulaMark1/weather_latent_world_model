@@ -70,12 +70,31 @@ independent events。剩余事件按 seed=0 固定随机划分：前 1/3 为 cal
 和 `independent_eval_windows_one_per_event.csv` 用于后续控制计算量、按 event
 聚合的正式评价。旧 128-window 之外的全量窗口清单也保留。
 
+**修正记录（2026-12-19）**：初始 one-per-event 抽样对每个 event group 重置
+相同的 `random_state=0`，导致所有事件都选到 `start_frame=24`。已改为跨事件
+均衡分配 start_frame + 持续随机数 tie-break；event 分组保持不变。新的分布：
+
+- calibration：0/12/24 各 24 个窗口（72 events）；
+- independent：0/12/24 分别为 48/49/49 个窗口（146 events）。
+
+修正前固定末窗口版本保存为
+`*_windows_one_per_event_lastframe.csv`，旧 calibration 结果保存在
+`a2-shared-noise-calibration-lastframe/`，仅作固定末窗口对照；新
+`balanced` calibration 正在重新运行。Bootstrap 前会严格检查四组事件的
+event/window_id 完全一致，不再静默取交集。
+
+`evaluate_event_metrics.py` 的 `--max-windows` 默认值也已修正：显式指定
+`--manifest-csv` 时默认读取 manifest 中全部窗口（independent 为完整 146
+events / 146 windows）；只有未提供 manifest 时才保留旧 128-window 的
+兼容性 fallback。旧的、使用 128-window 默认值的评估任务已停止并重新排队。
+
 rho 选择协议（预注册）：在 calibration events 的 one-per-event 子集上，
 以 scales [8,32,64] 的 analytic regional CRPS 的平均值最小为主标准；coverage
 和 spread-skill 作为解释性指标，不用 coverage 单独选 rho。选定后在
 independent events 上固定 rho，不再调整。
 
-calibration 结果（72 events / one window per event）：
+**固定末窗口对照**（修正前，全部 start_frame=24；仅作 control，不作为最终
+rho 选择）：
 
 | rho | mean analytic CRPS | r=64 CRPS | r=64 coverage 0.9 | r=64 spread-skill |
 | ---: | ---: | ---: | ---: | ---: |
@@ -87,10 +106,11 @@ calibration 结果（72 events / one window per event）：
 | 0.25 | 0.022471 | 0.017439 | 0.9245 | 0.6780 |
 | 0.50 | **0.022438** | 0.018075 | 0.9623 | 0.9585 |
 
-按预注册的平均 CRPS 标准选到 **rho=0.5**，但 0.25 与 0.5 的平均 CRPS 差值
+按旧的固定末窗口结果，预注册平均 CRPS 标准会选到 **rho=0.5**，但 0.25 与 0.5 的平均 CRPS 差值
 仅约 3.3e-5，十分接近；0.5 的 r=64 coverage 已过覆盖（0.962），而 0.25
-的 r=64 CRPS 更低且 coverage 更接近 nominal。后续独立事件主评价使用 0.5，
-并把 0.25 作为敏感性对照，避免把接近并列的 calibration 选择当成确定结论。
+的 r=64 CRPS 更低且 coverage 更接近 nominal。该选择不能再作为最终结果；
+新的 balanced calibration 结果将用于独立事件主评价，0.25 仍保留为敏感性
+对照。
 
 ## 3. Signed spatial projection
 
@@ -124,6 +144,11 @@ PIT、predictive variance、spread-skill、MSE/MAE。计划评估：
 - C global_mean_only intervention。
 
 目前完成实现与 A2 CPU smoke；正式独立事件结果待 C-no-loading 与 rho 选择完成。
+已增加 `--event-out` 逐事件 JSONL（含 event_id、window_ids、各 projection/scale
+的 analytic CRPS/coverage/width/variance/MSE/MAE/spread-skill），可直接输入
+`paired_event_bootstrap.py` / `interaction_event_bootstrap.py`。同时主 evaluator
+和 event metrics 的输出均记录实际 window_id/event_id；bootstrap 脚本在计算前
+严格校验 event 集合与 window 集合一致，不允许静默取交集。
 
 ## 4. C 训练稳定性诊断
 
@@ -167,8 +192,14 @@ Gaussian-mixture CRPS，scales 默认 [8,32,64]），并单独保存
 
 ### 4.3 lambda_region 梯度量级
 
-脚本：`scripts/diagnose_lambda_gradients.py`。固定一个 calibration window、
-MC=2、scales=[8] 的 C original best 初步结果：
+脚本：`scripts/diagnose_lambda_gradients.py`。已重写为直接调用
+`WorldModelTrainer._regional_loss`（保持有效区域 mask、scales=[8,32,64]、
+weights=[1,1,1] 与求和方式一致），使用 calibration one-per-event 中至少
+16 个不同事件，并输出每个模块的 gradient ratio/cosine 的 median、Q25/Q75、
+负相关比例。16-event GPU 审计 job 1369 已提交。
+
+此前 1 个 window、scale=8、旧实现（与 Trainer 不完全同源）的快速检查结果如下，
+只作历史参考，不能用来决定 lambda：
 
 | module group | regional / forecast grad norm ratio | cosine |
 | --- | ---: | ---: |
@@ -181,11 +212,11 @@ MC=2、scales=[8] 的 C original best 初步结果：
 | decoder mean | 0.022 | 0.995 |
 | decoder logvar | 0.018 | 0.79 |
 
-因此在 `lambda_region=1.0` 下，regional loss 对大多数模块的 gradient norm 只有
+在旧快速检查中，regional loss 对大多数模块的 gradient norm 只有
 forecast NLL 的约 2–5%；虽然方向大体为正相关，但权重偏小。这是 C+regional
 在 128-window 探索结果中只出现有限改善的一个潜在原因。后续受控实验应把
-lambda_region 提高约一个数量级（具体值仍需基于独立事件结果稳定性和梯度
-审计确定），而不是继续用 1.0 直接扩大训练。
+lambda_region 提高约一个数量级（具体值仍需基于新的 16-event 梯度审计、
+独立事件结果和稳定性诊断确定），在当前正式审计完成前暂不提高 lambda。
 
 ## 5. Interaction bootstrap
 
@@ -202,9 +233,14 @@ interaction = (C_region - C_original) - (Noload_region - Noload_original)
 
 ## 6. Pending evaluation plan
 
-1. calibration events（one window/event）上运行 A2 rho 网格；
+1. 用 balanced calibration events 重跑 A2 rho 网格（job 1366，运行中）；
 2. 在 independent events（one window/event）上固定最终 rho，运行 A2/A2-shared
-   和 C/C-no-loading 的 event metrics、signed projections；
-3. C global_mean_only intervention；
-4. paired event-level interaction bootstrap；
-5. 收集 1344 完成后更新 P1_RESULTS.md。
+   的 main/event metrics/signed projections（待新 rho）；
+3. C original/regional/no-loading original 的 event metrics 与 signed
+   projections，以及 C original/regional 的 global_mean_only（job 1367/1368，
+   已排队）；
+4. 16-event、Trainer-equivalent lambda gradient audit（job 1369，已排队）；
+5. C-no-loading regional 完成后补齐它的 event metrics/signed projections；
+6. 四个 C/no-loading 组的 interaction bootstrap，以及 signed projection 的
+   paired event bootstrap；
+7. 更新 P1_RESULTS.md / P1_DIAGNOSTICS.md。

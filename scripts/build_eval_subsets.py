@@ -55,12 +55,33 @@ def main() -> None:
     ].reset_index(drop=True)
 
     def _one_window_per_event(frame: pd.DataFrame) -> pd.DataFrame:
+        rng = random.Random(args.seed)
+        start_counts: dict[int, int] = {}
         sampled = []
         for _, group in frame.sort_values(
             ["event_id", "window_id"]
         ).groupby("event_id", sort=False):
+            available = sorted(
+                {int(value) for value in group["start_frame"].tolist()}
+            )
+            # Balanced assignment across events, with persistent-RNG
+            # tie-breaking.  This avoids the group-local reset that made
+            # every event select the same window position.
+            least = min(start_counts.get(value, 0) for value in available)
+            choices = [
+                value
+                for value in available
+                if start_counts.get(value, 0) == least
+            ]
+            chosen_start = rng.choice(choices)
+            start_counts[chosen_start] = (
+                start_counts.get(chosen_start, 0) + 1
+            )
+            candidates = group[
+                group["start_frame"].astype(int) == chosen_start
+            ]
             sampled.append(
-                group.sample(n=1, random_state=args.seed)
+                candidates.iloc[[rng.randrange(len(candidates))]]
             )
         if not sampled:
             return frame.iloc[0:0].copy()
@@ -146,6 +167,20 @@ def main() -> None:
             "independent_events": int(len(independent_events)),
             "legacy_eval_windows": int(len(legacy_windows)),
             "legacy_eval_events": int(len(legacy_events)),
+        },
+        "one_per_event_start_frame_counts": {
+            "calibration": {
+                str(key): int(value)
+                for key, value in calibration_windows_one[
+                    "start_frame"
+                ].value_counts().sort_index().items()
+            },
+            "independent": {
+                str(key): int(value)
+                for key, value in independent_windows_one[
+                    "start_frame"
+                ].value_counts().sort_index().items()
+            },
         },
         "intersections": {
             "selection_calibration_events": len(

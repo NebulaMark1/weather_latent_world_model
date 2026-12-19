@@ -137,6 +137,8 @@ def main() -> None:
     crps_total_frames = 0.0
     kl_sums: dict[str, float] = {}
     n_windows = 0
+    window_ids: list[str] = []
+    event_ids: set[str] = set()
     t0 = time.time()
     with torch.no_grad():
         for batch in loader:
@@ -172,6 +174,8 @@ def main() -> None:
                 pred = out["pred_mean"].float()
             target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
             mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4)
+            window_ids.extend(str(value) for value in batch.get("window_id", []))
+            event_ids.update(str(value) for value in batch.get("event_id", []))
             if gaussian_output:
                 per_frame, valid = gaussian_nll_per_frame(
                     pred, out["pred_logvar"].float(), target, mask
@@ -234,6 +238,8 @@ def main() -> None:
         "checkpoint": str(checkpoint_path),
         "split": args.split,
         "n_windows": n_windows,
+        "window_ids": window_ids,
+        "event_ids": sorted(event_ids),
         "amp": use_amp,
         "model_type": (
             "hierarchical_gaussian"

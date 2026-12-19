@@ -24,6 +24,36 @@ def _read(path: Path) -> dict[str, dict]:
     return rows
 
 
+def _validate_event_groups(
+    first: dict[str, dict],
+    second: dict[str, dict],
+) -> None:
+    if set(first) != set(second):
+        only_first = sorted(set(first) - set(second))
+        only_second = sorted(set(second) - set(first))
+        raise SystemExit(
+            "event_id groups differ; silent intersection is disabled. "
+            f"only_first={only_first[:8]} ({len(only_first)}), "
+            f"only_second={only_second[:8]} ({len(only_second)})"
+        )
+    for event_id in sorted(first):
+        windows_first = sorted(
+            str(value) for value in first[event_id].get("window_ids", [])
+        )
+        windows_second = sorted(
+            str(value) for value in second[event_id].get("window_ids", [])
+        )
+        if not windows_first or not windows_second:
+            raise SystemExit(
+                f"event {event_id} is missing window_ids metadata"
+            )
+        if windows_first != windows_second:
+            raise SystemExit(
+                f"window_ids differ for event {event_id}: "
+                f"{windows_first} vs {windows_second}"
+            )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--first", required=True)
@@ -37,9 +67,8 @@ def main() -> None:
 
     first = _read(Path(args.first))
     second = _read(Path(args.second))
-    common = sorted(set(first) & set(second))
-    if not common:
-        raise SystemExit("no common event_id values")
+    _validate_event_groups(first, second)
+    common = sorted(first)
     excluded = {"event_id", "n_windows", "window_ids"}
     if args.metrics:
         metrics = list(args.metrics)

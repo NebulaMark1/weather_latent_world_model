@@ -859,6 +859,8 @@ def main() -> None:
     bin_err_overall = [0.0] * n_unc_bins
     bin_count_overall = [0.0] * n_unc_bins
     n_windows = 0
+    window_ids: list[str] = []
+    event_ids: set[str] = set()
     t0 = time.time()
     with torch.no_grad():
         for batch in loader:
@@ -885,6 +887,8 @@ def main() -> None:
                         modality_mask[:, index] = 0.0
             target = batch["vil_target"].permute(0, 2, 1, 3, 4).float()
             target_mask = batch["vil_target_mask"].permute(0, 2, 1, 3, 4).bool()
+            window_ids.extend(str(value) for value in batch.get("window_id", []))
+            event_ids.update(str(value) for value in batch.get("event_id", []))
             b, t, c, h, w = target.shape
             if t != n_leads:
                 raise RuntimeError("target lead count differs from model forecast_frames")
@@ -1332,6 +1336,8 @@ def main() -> None:
         "checkpoint": str(checkpoint_path),
         "split": args.split,
         "n_windows": n_windows,
+        "window_ids": window_ids,
+        "event_ids": sorted(event_ids),
         "seed": seed,
         "mc_samples": mc_samples,
         "batch_size": batch_size,

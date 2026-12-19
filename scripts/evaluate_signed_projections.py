@@ -55,6 +55,11 @@ def main() -> None:
     parser.add_argument("--global-mean-history", action="store_true")
     parser.add_argument("--global-mean-future", action="store_true")
     parser.add_argument("--out", required=True)
+    parser.add_argument(
+        "--event-out",
+        default=None,
+        help="optional per-event JSONL for paired/event bootstrap",
+    )
     args = parser.parse_args()
 
     checkpoint = load_torch_state(args.checkpoint)
@@ -129,6 +134,9 @@ def main() -> None:
     sums: dict[tuple[int, str], dict[str, list[float]]] = {}
     pit_sums: dict[tuple[int, str], list[list[float]]] = {}
     n_windows = 0
+    window_ids: list[str] = []
+    event_ids: set[str] = set()
+    event_stats: dict[str, dict[str, Any]] = {}
     with torch.no_grad():
         for batch in loader:
             batch = {
@@ -170,6 +178,7 @@ def main() -> None:
             component_logvars_tensor = torch.stack(
                 component_logvars, dim=0
             )
+            window_metrics: dict[str, float] = {}
             for scale in scales:
                 for projection in projections:
                     target_proj, comp_proj, comp_var, valid = (
@@ -193,6 +202,58 @@ def main() -> None:
                         pit_bins=10,
                         quantile_iterations=60,
                     )
+                    n_stats_regions = sum(stats["n_regions"])
+                    if n_stats_regions > 0:
+                        prefix = f"{projection}_r{scale}"
+                        window_metrics[f"{prefix}_analytic_nll"] = (
+                            sum(stats["analytic_nll"])
+                            / n_stats_regions
+                        )
+                        window_metrics[f"{prefix}_analytic_crps"] = (
+                            sum(stats["analytic_crps"])
+                            / n_stats_regions
+                        )
+                        window_metrics[f"{prefix}_analytic_coverage_0.5"] = (
+                            sum(stats["analytic_coverage_0.5"])
+                            / n_stats_regions
+                        )
+                        window_metrics[f"{prefix}_analytic_coverage_0.9"] = (
+                            sum(stats["analytic_coverage_0.9"])
+                            / n_stats_regions
+                        )
+                        window_metrics[
+                            f"{prefix}_analytic_interval_width_0.5"
+                        ] = (
+                            sum(stats["analytic_interval_width_0.5"])
+                            / n_stats_regions
+                        )
+                        window_metrics[
+                            f"{prefix}_analytic_interval_width_0.9"
+                        ] = (
+                            sum(stats["analytic_interval_width_0.9"])
+                            / n_stats_regions
+                        )
+                        window_metrics[
+                            f"{prefix}_analytic_predictive_variance"
+                        ] = (
+                            sum(stats["analytic_predictive_variance"])
+                            / n_stats_regions
+                        )
+                        mse = (
+                            sum(stats["analytic_squared_error"])
+                            / n_stats_regions
+                        )
+                        window_metrics[f"{prefix}_analytic_mse"] = mse
+                        window_metrics[f"{prefix}_analytic_mae"] = (
+                            sum(stats["analytic_absolute_error"])
+                            / n_stats_regions
+                        )
+                        pv = window_metrics[
+                            f"{prefix}_analytic_predictive_variance"
+                        ]
+                        window_metrics[f"{prefix}_spread_skill_ratio"] = (
+                            math.sqrt(pv / mse) if mse > 0 else None
+                        )
                     key = (scale, projection)
                     if key not in sums:
                         sums[key] = {
@@ -212,6 +273,29 @@ def main() -> None:
                             for k, value in enumerate(values):
                                 sums[key][name][k] += float(value)
             n_windows += int(target.shape[0])
+            window_ids.extend(
+                str(value) for value in batch.get("window_id", [])
+            )
+            event_ids.update(
+                str(value) for value in batch.get("event_id", [])
+            )
+            event_id = str(batch["event_id"][0])
+            window_id = str(batch["window_id"][0])
+            accum = event_stats.setdefault(
+                event_id,
+                {
+                    "n_windows": 0,
+                    "window_ids": [],
+                    "sums": {},
+                },
+            )
+            accum["n_windows"] += 1
+            accum["window_ids"].append(window_id)
+            for key, value in window_metrics.items():
+                if value is not None:
+                    accum["sums"][key] = (
+                        accum["sums"].get(key, 0.0) + float(value)
+                    )
 
     results: dict[str, dict] = {}
     for scale in scales:
@@ -258,6 +342,8 @@ def main() -> None:
         "checkpoint": str(args.checkpoint),
         "split": args.split,
         "n_windows": n_windows,
+        "window_ids": window_ids,
+        "event_ids": sorted(event_ids),
         "seed": int(args.seed),
         "mc_samples": sample_count,
         "model_type": (
@@ -285,6 +371,22 @@ def main() -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(record, f, indent=2)
+    if args.event_out:
+        event_path = Path(args.event_out)
+        event_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(event_path, "w", encoding="utf-8") as f:
+            for event_id, accum in sorted(event_stats.items()):
+                row = {
+                    "event_id": event_id,
+                    "n_windows": accum["n_windows"],
+                    "window_ids": accum["window_ids"],
+                    "model_type": record["model_type"],
+                    "shared_noise_rho": rho,
+                }
+                for key, value in accum["sums"].items():
+                    row[key] = value / float(accum["n_windows"])
+                f.write(json.dumps(row) + "\n")
+        print(f"wrote {event_path} ({len(event_stats)} events)")
     print(f"wrote {out_path} ({n_windows} windows)")
 
 
