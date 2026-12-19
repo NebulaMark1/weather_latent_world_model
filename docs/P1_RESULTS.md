@@ -2,8 +2,10 @@
 
 更新日期：2026-12-19。P0 扩展已停止；本文件记录 P1/P1.5 的首个新训练结果。
 当前 A2 完成；C original 与 C+regional 完成（旧 128-window 结果仍仅探索性）；
-C-no-loading original 完成、C-no-loading + regional 仍在运行。新的独立事件评价协议
-见 `P1_DIAGNOSTICS.md`，不能用旧 128-window 结果做最终比较。
+C-no-loading original 完成、C-no-loading + regional 训练也已完成。新的独立事件
+评价协议见 `P1_DIAGNOSTICS.md`，不能用旧 128-window 结果做最终比较。
+最新的独立评价结果与当前未完成项见 `P1_STATUS_20261219.md`；其中
+C-no-loading regional 的独立评估（job 1378）仍在排队。
 
 ## 1. A2 训练
 
@@ -117,8 +119,8 @@ r=64 full-region：
   具体见 `P1_DIAGNOSTICS.md`。
 - C-no-loading original 已完成：epoch 3 best（val NLL -2.6317），epoch 9
   early stop。
-- C-no-loading + regional 仍在运行，best 约 epoch 9（val NLL -2.75），尚不能
-  下结论。
+- C-no-loading + regional 已完成：best epoch 16（val NLL -2.8451），最终
+  epoch 20（val NLL -2.8010）；独立 event/signed 评估（job 1378）仍在排队。
 
 ### 4.3 C original / C+regional 的旧 128-window 探索性结果
 
@@ -139,7 +141,16 @@ NLL 略差；这不能替代独立事件评价，且 lambda_region 的梯度贡�
    概率指标，但没有建立区域空间相关不确定性。
 2. A2 区域 coverage 的恶化说明 P1.5 的 multi-scale regional supervision
    是必要的下一步，而不是可选增强。
-3. 需要等 C 模型完成同数据训练后，再判断 A2/C 相对关系；当前不将旧 P0
-   checkpoint 的对比作为最终结论。
-4. 下一步：先完成独立事件评价、signed projection、稳定性诊断和 C-no-loading
-   收尾；在结果齐备前暂缓 B/finite-mixture/大规模超参训练。
+3. 独立事件结果中，C+regional 相对 C original 显著改善 MSE、区域 analytic
+   CRPS 和 coverage，但 NLL、ensemble CRPS 和 signed composite 的置信区间
+   仍跨 0。
+4. A2 shared-noise rho=0.5 显著改善区域 coverage 与 analytic CRPS；
+   但大尺度 spread-skill >1，存在过离散迹象。rho 固定为 0.5 主对照、
+   0.25 敏感性对照。
+5. C-no-loading original 相对 C original 的 CRPS 更好但 coverage 更差；
+   global_mean_only 在两个 C 模型上都显著恶化 NLL、区域 CRPS 和 coverage。
+6. 16-event 梯度审计显示 Trainer regional loss 的梯度量级约 0.10–0.26，
+   不支持把 lambda_region 提高一个数量级；当前未调整 lambda。
+7. 下一步等待 1378，完成 C-no-loading regional 的统一 target-valid 修正、
+   四组 interaction bootstrap 和最终文档。B/finite-mixture/大规模超参训练
+   继续暂缓。

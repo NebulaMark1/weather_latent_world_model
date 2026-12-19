@@ -1,8 +1,9 @@
 # P1 评价与诊断基础设施（2026-12-19 审查后）
 
-1343/1356 已完成，1344 按要求继续执行；本文件记录在等待训练结果期间完成的
-evaluation/diagnostic 修复、评价协议和初步稳定性发现。旧 128-window 结果
-仍保留为探索性结果。
+1343/1356 已完成；1344 也已完成。本文件记录 evaluation/diagnostic 修复、
+评价协议和稳定性发现。旧 128-window 结果仍保留为探索性结果。1344 完成后的
+独立事件结果和任务定义见 `P1_STATUS_20261219.md`；C-no-loading regional 的
+独立评估（job 1378）仍在排队。
 
 ## 1. Shared-noise 解析概率评价
 
@@ -222,25 +223,24 @@ weights=[1,1,1] 与求和方式一致），使用 calibration one-per-event 中�
 16 个不同事件，并输出每个模块的 gradient ratio/cosine 的 median、Q25/Q75、
 负相关比例。16-event GPU 审计 job 1369 已提交。
 
-此前 1 个 window、scale=8、旧实现（与 Trainer 不完全同源）的快速检查结果如下，
-只作历史参考，不能用来决定 lambda：
+16-event 审计结果（regional/forecast gradient norm ratio 的中位数）：
 
-| module group | regional / forecast grad norm ratio | cosine |
-| --- | ---: | ---: |
-| global prior | 0.039 | -0.49 |
-| global posterior | 0.049 | 0.56 |
-| loading prior | 0.030 | 0.72 |
-| loading posterior | 0.034 | 0.72 |
-| local mean | 0.028 | 0.64 |
-| local logvar | 0.044 | 0.29 |
-| decoder mean | 0.022 | 0.995 |
-| decoder logvar | 0.018 | 0.79 |
+| module group | C original | C+regional | C-no-loading original |
+| --- | ---: | ---: | ---: |
+| global prior | 0.167 | 0.183 | — |
+| global posterior | 0.172 | 0.248 | — |
+| loading prior | 0.257 | 0.260 | — |
+| loading posterior | 0.159 | 0.229 | — |
+| local mean | 0.184 | 0.140 | 0.156 |
+| local logvar | 0.137 | 0.173 | 0.184 |
+| decoder mean | 0.171 | 0.155 | 0.101 |
+| decoder logvar | 0.003 | 0.003 | 0.008 |
 
-在旧快速检查中，regional loss 对大多数模块的 gradient norm 只有
-forecast NLL 的约 2–5%；虽然方向大体为正相关，但权重偏小。这是 C+regional
-在 128-window 探索结果中只出现有限改善的一个潜在原因。后续受控实验应把
-lambda_region 提高约一个数量级（具体值仍需基于新的 16-event 梯度审计、
-独立事件结果和稳定性诊断确定），在当前正式审计完成前暂不提高 lambda。
+之前的 1-window、单尺度快速检查得到 2–5%，该结果不能代表完整 Trainer
+regional loss。正式审计中多数模块的中位数约为 0.10–0.26；decoder logvar
+很小且 cosine 多为负（负相关）。因此当前没有证据支持把 `lambda_region`
+提高一个数量级，未调整 lambda。C-no-loading original 的 global/loading
+模块不参与前向，因此显示为 `—`。
 
 ### 4.4 A2 shared-noise 的尺度依赖（balanced calibration，初步）
 
@@ -324,13 +324,14 @@ original 的已存在 event 文件已生成 `*_valid.jsonl`，审计显示每个
 
 1. balanced calibration events 的 A2 rho 网格已完成；预注册标准选定 rho=0.5，
    0.25 作为敏感性对照；
-2. 在 independent events（one window/event）上运行 A2 rho=0/0.25/0.5 的
-   main/event metrics/signed projections（job 1370，已排队）；
-3. C original/regional/no-loading original 的 event metrics（job 1367，运行中）
-   与 signed projections（job 1368，排队），以及 C original/regional 的
-   global_mean_only；
-4. 16-event、Trainer-equivalent lambda gradient audit（job 1369，排队）；
-5. C-no-loading regional 完成后补齐它的 event metrics/signed projections；
+2. A2 rho=0/0.25/0.5 的 independent main/event metrics/signed projections
+   已完成（job 1370）；
+3. C original/regional/no-loading original 的 event metrics（job 1367）与
+   signed projections（job 1368）、以及 C original/regional 的
+   global_mean_only 均已完成；
+4. 16-event、Trainer-equivalent lambda gradient audit（job 1369）已完成；
+5. C-no-loading regional 训练已完成；其独立 event metrics/signed projections
+   （job 1378）仍在排队；
 6. 四个 C/no-loading 组的 interaction bootstrap，以及 signed projection 的
    paired event bootstrap；
 7. 更新 P1_RESULTS.md / P1_DIAGNOSTICS.md。
