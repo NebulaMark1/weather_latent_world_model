@@ -551,6 +551,12 @@ def main() -> None:
         default=[],
         help="evaluation-only spatial ensemble-member shuffle controls",
     )
+    parser.add_argument(
+        "--shared-noise-rho",
+        type=float,
+        default=0.0,
+        help="A2 inference-only shared spatial-noise strength rho in [0,1]",
+    )
     parser.add_argument("--device", default=None)
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--out", default=None)
@@ -570,6 +576,11 @@ def main() -> None:
     local_gaussian = bool(model_cfg.get("use_local_gaussian", False))
     use_global = bool(model_cfg.get("use_global_gaussian", False))
     use_a2 = bool(model_cfg.get("use_a2_gaussian", False))
+    shared_noise_rho = float(args.shared_noise_rho)
+    if not 0.0 <= shared_noise_rho <= 1.0:
+        raise SystemExit("--shared-noise-rho must be in [0, 1]")
+    if shared_noise_rho > 0 and not use_a2:
+        raise SystemExit("--shared-noise-rho is only implemented for A2")
     if not local_gaussian and not use_a2:
         raise SystemExit(
             "probabilistic evaluation requires a local or hierarchical Gaussian model"
@@ -829,6 +840,7 @@ def main() -> None:
                     dtype=torch.float32,
                 )
                 component_logvars = torch.empty_like(component_means)
+            shared_noise: torch.Tensor | None = None
             for sample in range(mc_samples):
                 if not (use_a2 and sample > 0):
                     with torch.amp.autocast(
@@ -864,9 +876,19 @@ def main() -> None:
                 component_crps_sum += gaussian_crps(
                     target, pred_mean, pred_logvar
                 )
+                epsilon = torch.randn_like(pred_mean)
+                if use_a2 and shared_noise_rho > 0:
+                    if shared_noise is None:
+                        shared_noise = torch.randn_like(pred_mean)
+                    noise = (
+                        math.sqrt(1.0 - shared_noise_rho) * epsilon
+                        + math.sqrt(shared_noise_rho) * shared_noise
+                    )
+                else:
+                    noise = epsilon
                 sample_fields[sample] = pred_mean + torch.exp(
                     0.5 * pred_logvar
-                ) * torch.randn_like(pred_mean)
+                ) * noise
             pred_mean_mix = mean_sum / float(mc_samples)
             latent_variance = (
                 mean_sq_sum / float(mc_samples) - pred_mean_mix.pow(2)
@@ -1244,6 +1266,10 @@ def main() -> None:
             "global_mean_future": (
                 bool(args.global_mean_future) if use_global else None
             ),
+        },
+        "shared_noise": {
+            "rho": shared_noise_rho,
+            "applied": bool(use_a2 and shared_noise_rho > 0),
         },
         "dropped_modalities": effective_drop,
         "missing_modality_fill": "zeros_normalized",

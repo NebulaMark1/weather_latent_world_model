@@ -22,6 +22,7 @@ from sevir_hwlm.metrics.probabilistic import (
     regional_mean,
     regional_mixture_metrics,
     regional_sample_means,
+    regional_shared_noise_variance,
     shuffle_ensemble_spatially,
     variogram_pair_counts,
     variogram_score,
@@ -433,3 +434,22 @@ def test_variogram_pair_counts_excludes_invalid_pairs() -> None:
     # First frame has pairs (0,1) and (0,3) invalid; only (2,3) remains.
     assert counts[0, 0, 0].item() == 1.0
     assert (counts[1] == 3.0).all()
+
+
+def test_regional_shared_noise_variance_matches_analytic_formula() -> None:
+    mean = torch.zeros(1, 1, 1, 4, 4)
+    logvar = torch.zeros_like(mean)
+    mask = torch.ones_like(mean, dtype=torch.bool)
+    # Sigma=1 everywhere, N=4 => independent = 4/16 = 0.25;
+    # shared = (4/4)^2 = 1.
+    _, variance, counts = regional_shared_noise_variance(
+        mean, logvar, mask, 2, rho=0.25
+    )
+    assert (counts == 4).all()
+    assert torch.allclose(variance, torch.full_like(variance, 0.4375))
+    _, independent_region, _ = regional_shared_noise_variance(
+        mean, logvar, mask, 2, rho=0.0
+    )
+    assert torch.allclose(
+        independent_region, torch.full_like(independent_region, 0.25)
+    )

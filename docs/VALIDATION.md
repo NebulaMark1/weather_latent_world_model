@@ -390,7 +390,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - local debug checkpoint、1 window CPU smoke：IR107 missing 时两种 evaluator
   仍输出有限指标，MSE≈70.34（同一窗口完整输入 MSE≈70.19）；这是 pipeline
   验证，不是正式缺失模态结论。
-- 当前 85 个 pytest 通过。
+- 当前 86 个 pytest 通过。
 
 ## 2026-12-18：内部 2018-val Stage A pilot 完成
 
@@ -418,7 +418,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - VIL input 缺失时明显退化；IR input 缺失在这个内部 val 上影响较小。
 - 此前基于 epoch 4 的 4-window CPU smoke 已被本结果取代。
 - 第一次 GPU AMP 评测暴露 fusion mask 的 `-1e9` fill 在 fp16 下溢出；已改为
-  `torch.finfo(logits.dtype).min`，并加入 AMP 兼容性单测；当前 85 个 pytest 通过。
+  `torch.finfo(logits.dtype).min`，并加入 AMP 兼容性单测；当前 86 个 pytest 通过。
 
 ## 2026-12-18：2019 val IR107 文件检查
 
@@ -601,7 +601,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
 - 公平评估（seed=0、MC=20、p=1）：32 windows 已复现；128 windows 结果见
   `docs/RESULTS.md` 第 6 节。128-window 上 Stage C 的 NLL/CRPS/Energy/MSE
   优于 Stage B；C-no-loading 为混合结果，latent variance 远小于 decoder variance。
-- 当前 85 个 pytest 通过。
+- 当前 86 个 pytest 通过。
 
 ## 2026-12-18：P0 多尺度诊断、干预与区域 Variogram 基础设施
 
@@ -620,7 +620,7 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   legacy 未归一化 `variogram` 字段保留。
 - P0.1–P0.3 的 32/128-window MC=20 诊断已完成；128-window 结果、曲线和
   干预对比见 `docs/P0_RESULTS.md`。
-- 当前 85 个 pytest 通过。
+- 当前 86 个 pytest 通过。
 
 ## 2026-12-19：P0.4 区域概率与空间相关性诊断
 
@@ -636,4 +636,21 @@ loading flag 生效）。`use_global_loading: false` 分支的 loading 参数在
   原未来 target `strong_echo` 保留作诊断。
 - 1,254-event scale-up Stage A 已在完整 1293-window val 复核：
   MSE=450.47、MAE=9.086、CSI16=0.7688。
-- 完整结果见 `docs/P0_4_RESULTS.md`；当前 85 个 pytest 通过。
+- 完整结果见 `docs/P0_4_RESULTS.md`；当前 86 个 pytest 通过。
+
+## 2026-12-19：P1/P1.5/P1.6 基础设施
+
+- 新增 A2 deterministic-latent Gaussian-decoder model、analytic validation/eval、
+  Stage A 初始化；A2 训练已启动。
+- 新增 P1.5 `gaussian_mixture_crps_u_statistic`（S>=2、排除 diagonal、不过 clamp、
+  非零 mean/variance 梯度）；现有评估用 Gaussian-mixture CRPS 保留。
+- Trainer 支持 `train_mc_samples`、`lambda_region`、多尺度 differentiable
+  regional CRPS；支持 A2 单 Gaussian 和 stochastic U-statistic/ordinary finite
+  mixture 三种口径。
+- 新增 A2 shared-noise sampler `--shared-noise-rho` 和解析
+  `regional_shared_noise_variance`；rho 网格评估待 A2 checkpoint 完成后运行。
+- 单元测试：A2 builder/forward/Stage A loading、U-statistic synthetic dispersion、
+  regional U-loss gradient 到 latent/loading、trainer smoke；当前 86 个 pytest 通过。
+- 训练队列：A2 original 运行中；C original、C + regional U-CRPS、
+  C-no-loading original、C-no-loading + regional U-CRPS 已提交 background；
+  B/finite-mixture/A2+regional 尚待提交。

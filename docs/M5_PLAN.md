@@ -63,7 +63,7 @@
   `docs/ABLATIONS.md`。`model.use_global_loading: false` 分支已有测试。
 - 已完成一个受控 debug 消融：multimodal vs VIL-only deterministic（同 split/
   seed/epoch），两者指标非常接近；仅用于验证配置，正式消融仍待完整数据。
-- 当前 85 个 pytest 通过。
+- 当前 86 个 pytest 通过。
 - 小规模 smoke：
   - local debug checkpoint，2 windows ×2 samples：mixture NLL=-0.6798、
     ensemble CRPS=0.2655、variogram=295.7（n_pairs=672）；

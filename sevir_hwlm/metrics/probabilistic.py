@@ -471,6 +471,32 @@ def regional_mean(
     return sums / counts.clamp_min(1.0), counts
 
 
+def regional_shared_noise_variance(
+    pred_mean: torch.Tensor,
+    pred_logvar: torch.Tensor,
+    mask: torch.Tensor,
+    region_size: int,
+    rho: float,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Analytic regional variance for A2 shared-noise predictions.
+
+    For ``Y_i = mu_i + sigma_i (sqrt(1-rho) eps_i + sqrt(rho) g)`` the
+    region-mean variance is
+    ``(1-rho) sum(sigma_i^2)/N^2 + rho (sum(sigma_i))^2/N^2``.
+    """
+    if not 0.0 <= float(rho) <= 1.0:
+        raise ValueError("rho must be in [0, 1]")
+    region_means, counts = regional_mean(pred_mean, mask, region_size)
+    sigma = torch.exp(0.5 * clamp_logvar(pred_logvar.float()))
+    sigma_mean, _ = regional_mean(sigma, mask, region_size)
+    sigma2_mean, _ = regional_mean(sigma.pow(2), mask, region_size)
+    denominator = counts.clamp_min(1.0)
+    independent = sigma2_mean / denominator
+    shared = sigma_mean.pow(2)
+    variance = (1.0 - float(rho)) * independent + float(rho) * shared
+    return region_means, variance, counts
+
+
 def regional_gaussian_mixture_moments(
     component_means: torch.Tensor,
     component_logvars: torch.Tensor,

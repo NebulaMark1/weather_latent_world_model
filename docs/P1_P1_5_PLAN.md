@@ -22,7 +22,7 @@
 - Stage A 初始化：`outputs/stage-a-scale1254-v1/best.pt`。
 - 初始 baseline：A2 / B / C / C-no-loading；每项训练预算与 validation subset
   对齐，模型选择使用同一协议。
-- P1 首次训练任务：A2 原版（LR=1e-4，20 epochs）已提交队列；后续运行
+- P1 首次训练任务：A2 原版（LR=1e-4，20 epochs）正在运行；后续运行
   LR=3e-5 与 1e-4 对照。
 - B/C/C-no-loading 的相同阶段配置和脚本待启动；旧 A→B→C chain 只作探索。
 
@@ -79,7 +79,7 @@
 - regional U-loss 可把梯度传到 encoder/transition/prior/posterior/decoder/
   global prior/posterior/loading prior/posterior。
 
-### 实验矩阵（待运行）
+### 实验矩阵（部分已运行/排队）
 
 第一轮优先：
 
@@ -100,6 +100,19 @@
 `lambda_region=0` 的对照。评价使用 P0.4 全部指标，并区分 event sampling、
 training seed 与 latent MC 误差。
 
+当前训练状态：
+
+- A2 original：`outputs/a2-scale1254-lr1e4-v1/`，debug 运行中；
+- C original（MC=2, lambda=0）：`outputs/c-mc2-scale1254-v1/`，background
+  已提交（job 1334）；
+- C + regional U-CRPS（MC=2）：`outputs/c-region-u-mc2-scale1254-v1/`，
+  background 已提交（job 1335）；
+- C-no-loading original（MC=2）：`outputs/cnoload-mc2-scale1254-v1/`，
+  background 已提交（job 1336）；
+- C-no-loading + regional U-CRPS（MC=2）：
+  `outputs/cnoload-region-u-mc2-scale1254-v1/`，background 已提交（job 1337）；
+- B / finite-mixture / A2+regional 尚未提交。
+
 ## P1.6：Shared-noise inference-only control
 
 计划在不改 backbone、不重新训练的情况下，对 A2 预测分布加入共享空间噪声：
@@ -112,7 +125,9 @@ training seed 与 latent MC 误差。
 `Var_R = (1-rho) sum_i(sigma_i^2)/N_R^2 + rho (sum_i(sigma_i))^2/N_R^2`。
 
 保持逐像素均值和方差不变，作为“简单共享相关性”对照，检验学习型 latent
-在区域概率和跨区域更新上的额外价值。尚未实现。
+在区域概率和跨区域更新上的额外价值。evaluator 已实现
+`--shared-noise-rho`（A2 only）与解析 `regional_shared_noise_variance`
+helper；尚未在 A2 训练完成后运行 rho 网格。
 
 ## P2 / P3
 

@@ -142,7 +142,7 @@ event-level bootstrap 结果见 [P0_4_RESULTS.md](P0_4_RESULTS.md)。
   - `scripts/evaluate_probabilistic.py --regional-metrics`
   - `scripts/summarize_regional.py`
   - `scripts/summarize_evaluations.py`
-- 当前测试：**85 个 pytest 通过**。
+- 当前测试：**86 个 pytest 通过**。
 
 以上结果均基于现有 B/C/C-no-loading checkpoint，未重新训练；且尚未做
 paired event-level bootstrap。P1 A2 和 P2/P3 的 masked/cross-region 实验仍是

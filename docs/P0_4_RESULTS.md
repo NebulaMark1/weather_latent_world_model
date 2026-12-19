@@ -199,4 +199,4 @@ strong_echo_history 的 C MSE 低于 C-no-loading。
   - `scripts/paired_event_bootstrap.py`
   - `scripts/summarize_analytic.py`
   - `scripts/summarize_regional.py`
-- 当前测试：**85 个 pytest 通过**。
+- 当前测试：**86 个 pytest 通过**。
