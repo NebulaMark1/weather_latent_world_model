@@ -1,0 +1,9 @@
+/data4/liaozheyu/venv/lib/python3.10/site-packages/torch/utils/data/dataloader.py:626: UserWarning: This DataLoader will create 4 worker processes in total. Our suggested max number of worker in current system is 2, which is smaller than what this DataLoader is going to create. Please be aware that excessive worker creation might get DataLoader running slow or even freeze, lower the worker number to avoid potential slowness/freeze if necessary.
+  warnings.warn(
+initialized model from /data4/liaozheyu/dsh-workspace/weather_latent_world_model/outputs/stage-a-scale1254-v1/best.pt; 38 newly initialized keys
+starting run 20261219T045939Z-70ba7eb8 in outputs/c-region-u-mc2-scale1254-b2-v1
+/data4/liaozheyu/venv/lib/python3.10/site-packages/torch/utils/data/dataloader.py:626: UserWarning: This DataLoader will create 4 worker processes in total. Our suggested max number of worker in current system is 2, which is smaller than what this DataLoader is going to create. Please be aware that excessive worker creation might get DataLoader running slow or even freeze, lower the worker number to avoid potential slowness/freeze if necessary.
+  warnings.warn(
+epoch 1 batch 50/1881 step 50 loss=0.21071 forecast=0.11834 kl=1.21862 region=0.07358 grad=3.925 lr=5.42e-07 elapsed=33.0s
+epoch 1 batch 100/1881 step 100 loss=0.15595 forecast=0.08510 kl=1.25999 region=0.05564 grad=3.382 lr=1.07e-06 elapsed=28.6s
+epoch 1 batch 150/1881 step 150 loss=0.15723 forecast=0.08656 kl=1.02317 region=0.05636 grad=3.237 lr=1.61e-06 elapsed=28.7s

@@ -91,6 +91,7 @@ P0.4 analytic regional probability, spread-skill, shuffle-control and event-leve
 bootstrap results: [docs/P0_4_RESULTS.md](docs/P0_4_RESULTS.md).
 Active P1/P1.5/P1.6 implementation plan and status:
 [docs/P1_P1_5_PLAN.md](docs/P1_P1_5_PLAN.md).
+Initial A2 training result: [docs/P1_RESULTS.md](docs/P1_RESULTS.md).
 Research questions (representation vs observation update):
 [docs/RESEARCH_VISION.md](docs/RESEARCH_VISION.md).
 

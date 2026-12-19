@@ -12,6 +12,7 @@ P0.4 exact regional probability / spatial-dependence results 见
 研究主线“不确定性表示 vs 观测更新”见
 [RESEARCH_VISION.md](RESEARCH_VISION.md)。
 P1/P1.5/P1.6 执行计划与状态见 [P1_P1_5_PLAN.md](P1_P1_5_PLAN.md)。
+P1 初始 A2 结果见 [P1_RESULTS.md](P1_RESULTS.md)。
 
 ## 1. 当前事实与判断
 

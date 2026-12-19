@@ -185,6 +185,8 @@ ConvGRU、K=8 Hierarchical Gaussian；暂不增加 Diffusion、Transformer 或�
 2026-12-19 后续进展：P1 A2 模型/训练/validation 与 P1.5 U-statistic 区域
 CRPS/训练集成已实现，首批训练配置已创建并开始排队；详见
 `P1_P1_5_PLAN.md`。
+2026-12-19 进一步进展：A2 训练和完整 val 评估已完成，见
+`P1_RESULTS.md`。
 
 ## P0 实现定义（2026-12-18）
 
