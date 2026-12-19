@@ -1,0 +1,2 @@
+metric,n_events,mean_original_normal,mean_original_mean_only,mean_regional_normal,mean_regional_mean_only,mean_original_sampling_effect,mean_regional_sampling_effect,mean_interaction,ci95_low,ci95_high,n_bootstrap,seed
+signed_composite_analytic_crps,142,0.018994136989666562,0.019050578946037233,0.018829742190026165,0.019047780247532,5.6441956370668915e-05,0.0002180380575058282,0.0001615961011351593,0.0001454947732748724,0.00017967650039097457,5000,0

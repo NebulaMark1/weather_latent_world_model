@@ -1,0 +1,91 @@
+model,metric,n_events,mean_analytic_crps
+C original,left_minus_right_r8_analytic_crps,142,0.01623301684705049
+C original,left_minus_right_r16_analytic_crps,142,0.02170165399503228
+C original,left_minus_right_r32_analytic_crps,142,0.02444956087243214
+C original,left_minus_right_r64_analytic_crps,142,0.02366676894601749
+C original,left_minus_right_r128_analytic_crps,142,0.020493814675384088
+C original,top_minus_bottom_r8_analytic_crps,142,0.01717116548939936
+C original,top_minus_bottom_r16_analytic_crps,142,0.021532474140979287
+C original,top_minus_bottom_r32_analytic_crps,142,0.02372170899885479
+C original,top_minus_bottom_r64_analytic_crps,142,0.022907858605446883
+C original,top_minus_bottom_r128_analytic_crps,142,0.01966435002790228
+C original,center_minus_surround_r8_analytic_crps,142,0.009355166066083713
+C original,center_minus_surround_r16_analytic_crps,142,0.013116936080828713
+C original,center_minus_surround_r32_analytic_crps,142,0.016552465769317126
+C original,center_minus_surround_r64_analytic_crps,142,0.017839609543678123
+C original,center_minus_surround_r128_analytic_crps,142,0.01650550478659169
+C+regional,left_minus_right_r8_analytic_crps,142,0.01699362031829037
+C+regional,left_minus_right_r16_analytic_crps,142,0.0221623013664939
+C+regional,left_minus_right_r32_analytic_crps,142,0.024650344050900396
+C+regional,left_minus_right_r64_analytic_crps,142,0.02365089943814413
+C+regional,left_minus_right_r128_analytic_crps,142,0.020200585557974292
+C+regional,top_minus_bottom_r8_analytic_crps,142,0.01694531256251148
+C+regional,top_minus_bottom_r16_analytic_crps,142,0.021287740489317586
+C+regional,top_minus_bottom_r32_analytic_crps,142,0.023120923470163028
+C+regional,top_minus_bottom_r64_analytic_crps,142,0.021942785973062644
+C+regional,top_minus_bottom_r128_analytic_crps,142,0.018193083136349705
+C+regional,center_minus_surround_r8_analytic_crps,142,0.009273419103351782
+C+regional,center_minus_surround_r16_analytic_crps,142,0.013320317772757268
+C+regional,center_minus_surround_r32_analytic_crps,142,0.016535269235232377
+C+regional,center_minus_surround_r64_analytic_crps,142,0.017549697931508082
+C+regional,center_minus_surround_r128_analytic_crps,142,0.016619832444335448
+C-no-loading original,left_minus_right_r8_analytic_crps,142,0.01582440450853276
+C-no-loading original,left_minus_right_r16_analytic_crps,142,0.021680889068898132
+C-no-loading original,left_minus_right_r32_analytic_crps,142,0.02513279318753549
+C-no-loading original,left_minus_right_r64_analytic_crps,142,0.024600946189431663
+C-no-loading original,left_minus_right_r128_analytic_crps,142,0.021837354998895133
+C-no-loading original,top_minus_bottom_r8_analytic_crps,142,0.016319668594653818
+C-no-loading original,top_minus_bottom_r16_analytic_crps,142,0.02143100089728543
+C-no-loading original,top_minus_bottom_r32_analytic_crps,142,0.024127214736117588
+C-no-loading original,top_minus_bottom_r64_analytic_crps,142,0.02287621522256207
+C-no-loading original,top_minus_bottom_r128_analytic_crps,142,0.01982134619364109
+C-no-loading original,center_minus_surround_r8_analytic_crps,142,0.00891951750383414
+C-no-loading original,center_minus_surround_r16_analytic_crps,142,0.012498255507858535
+C-no-loading original,center_minus_surround_r32_analytic_crps,142,0.016494660926651385
+C-no-loading original,center_minus_surround_r64_analytic_crps,142,0.018266931387769136
+C-no-loading original,center_minus_surround_r128_analytic_crps,142,0.017075893908391832
+A2 rho=0,left_minus_right_r8_analytic_crps,142,0.015444759788400443
+A2 rho=0,left_minus_right_r16_analytic_crps,142,0.02135846456854498
+A2 rho=0,left_minus_right_r32_analytic_crps,142,0.0247766104707848
+A2 rho=0,left_minus_right_r64_analytic_crps,142,0.024338588897872198
+A2 rho=0,left_minus_right_r128_analytic_crps,142,0.020904399277153738
+A2 rho=0,top_minus_bottom_r8_analytic_crps,142,0.015340231585003146
+A2 rho=0,top_minus_bottom_r16_analytic_crps,142,0.020347633845701655
+A2 rho=0,top_minus_bottom_r32_analytic_crps,142,0.0230128744600427
+A2 rho=0,top_minus_bottom_r64_analytic_crps,142,0.022354598183661367
+A2 rho=0,top_minus_bottom_r128_analytic_crps,142,0.018817926645231926
+A2 rho=0,center_minus_surround_r8_analytic_crps,142,0.007879961164414941
+A2 rho=0,center_minus_surround_r16_analytic_crps,142,0.011803012522227199
+A2 rho=0,center_minus_surround_r32_analytic_crps,142,0.015886944718247212
+A2 rho=0,center_minus_surround_r64_analytic_crps,142,0.017768924829524777
+A2 rho=0,center_minus_surround_r128_analytic_crps,142,0.01694048771788299
+A2 rho=0.25,left_minus_right_r8_analytic_crps,142,0.015577016911168043
+A2 rho=0.25,left_minus_right_r16_analytic_crps,142,0.02120989912999829
+A2 rho=0.25,left_minus_right_r32_analytic_crps,142,0.023588119723499015
+A2 rho=0.25,left_minus_right_r64_analytic_crps,142,0.021993653891730504
+A2 rho=0.25,left_minus_right_r128_analytic_crps,142,0.018072884113848033
+A2 rho=0.25,top_minus_bottom_r8_analytic_crps,142,0.015458882933330236
+A2 rho=0.25,top_minus_bottom_r16_analytic_crps,142,0.020225984801531715
+A2 rho=0.25,top_minus_bottom_r32_analytic_crps,142,0.022013642305676893
+A2 rho=0.25,top_minus_bottom_r64_analytic_crps,142,0.02040939249682778
+A2 rho=0.25,top_minus_bottom_r128_analytic_crps,142,0.016399151600197507
+A2 rho=0.25,center_minus_surround_r8_analytic_crps,142,0.007729928422692247
+A2 rho=0.25,center_minus_surround_r16_analytic_crps,142,0.011941182565558841
+A2 rho=0.25,center_minus_surround_r32_analytic_crps,142,0.015750713580075112
+A2 rho=0.25,center_minus_surround_r64_analytic_crps,142,0.016840377982655266
+A2 rho=0.25,center_minus_surround_r128_analytic_crps,142,0.015179377139140193
+A2 rho=0.5,left_minus_right_r8_analytic_crps,142,0.015803765889052652
+A2 rho=0.5,left_minus_right_r16_analytic_crps,142,0.021261473200063167
+A2 rho=0.5,left_minus_right_r32_analytic_crps,142,0.023218483301677164
+A2 rho=0.5,left_minus_right_r64_analytic_crps,142,0.021460973826704033
+A2 rho=0.5,left_minus_right_r128_analytic_crps,142,0.01769340319518705
+A2 rho=0.5,top_minus_bottom_r8_analytic_crps,142,0.01567109937354262
+A2 rho=0.5,top_minus_bottom_r16_analytic_crps,142,0.02029682115437563
+A2 rho=0.5,top_minus_bottom_r32_analytic_crps,142,0.02171037658515083
+A2 rho=0.5,top_minus_bottom_r64_analytic_crps,142,0.01993254181093159
+A2 rho=0.5,top_minus_bottom_r128_analytic_crps,142,0.016048463977110954
+A2 rho=0.5,center_minus_surround_r8_analytic_crps,142,0.007619341256093997
+A2 rho=0.5,center_minus_surround_r16_analytic_crps,142,0.012146806506041628
+A2 rho=0.5,center_minus_surround_r32_analytic_crps,142,0.015774404117573217
+A2 rho=0.5,center_minus_surround_r64_analytic_crps,142,0.016557435895911705
+A2 rho=0.5,center_minus_surround_r128_analytic_crps,142,0.014816057725539062
