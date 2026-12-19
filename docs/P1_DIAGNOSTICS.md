@@ -1,6 +1,6 @@
 # P1 评价与诊断基础设施（2026-12-19 审查后）
 
-当前 1343/1344/1356 按要求继续执行；本文件记录在等待训练结果期间完成的
+1343/1356 已完成，1344 按要求继续执行；本文件记录在等待训练结果期间完成的
 evaluation/diagnostic 修复、评价协议和初步稳定性发现。旧 128-window 结果
 仍保留为探索性结果。
 
@@ -69,6 +69,28 @@ independent events。剩余事件按 seed=0 固定随机划分：前 1/3 为 cal
 实际的 window_id/event_id 均保存于该目录；`calibration_windows_one_per_event.csv`
 和 `independent_eval_windows_one_per_event.csv` 用于后续控制计算量、按 event
 聚合的正式评价。旧 128-window 之外的全量窗口清单也保留。
+
+rho 选择协议（预注册）：在 calibration events 的 one-per-event 子集上，
+以 scales [8,32,64] 的 analytic regional CRPS 的平均值最小为主标准；coverage
+和 spread-skill 作为解释性指标，不用 coverage 单独选 rho。选定后在
+independent events 上固定 rho，不再调整。
+
+calibration 结果（72 events / one window per event）：
+
+| rho | mean analytic CRPS | r=64 CRPS | r=64 coverage 0.9 | r=64 spread-skill |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0 | 0.027842 | 0.022313 | 0.0635 | 0.0260 |
+| 0.001 | 0.027531 | 0.021806 | 0.1275 | 0.0501 |
+| 0.01 | 0.026336 | 0.020310 | 0.3412 | 0.1380 |
+| 0.05 | 0.024434 | 0.018492 | 0.6468 | 0.3041 |
+| 0.10 | 0.023452 | 0.017779 | 0.7944 | 0.4293 |
+| 0.25 | 0.022471 | 0.017439 | 0.9245 | 0.6780 |
+| 0.50 | **0.022438** | 0.018075 | 0.9623 | 0.9585 |
+
+按预注册的平均 CRPS 标准选到 **rho=0.5**，但 0.25 与 0.5 的平均 CRPS 差值
+仅约 3.3e-5，十分接近；0.5 的 r=64 coverage 已过覆盖（0.962），而 0.25
+的 r=64 CRPS 更低且 coverage 更接近 nominal。后续独立事件主评价使用 0.5，
+并把 0.25 作为敏感性对照，避免把接近并列的 calibration 选择当成确定结论。
 
 ## 3. Signed spatial projection
 
