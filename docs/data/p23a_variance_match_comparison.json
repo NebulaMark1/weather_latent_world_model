@@ -1,0 +1,619 @@
+{
+  "spatial_label": "P21_spatial_l16_rho0.5",
+  "global_label": "variance_matched_global_p23a",
+  "n_events": 142,
+  "n_bootstrap": 5000,
+  "seed": 0,
+  "details": {
+    "r8": {
+      "regional_crps": {
+        "scale": 8,
+        "metric": "regional_crps",
+        "n_events": 142,
+        "spatial_mean": 0.027657626809024474,
+        "global_mean": 0.02765690038574012,
+        "spatial_minus_global": 7.264232843518344e-07,
+        "ci95_low": 5.271847000007864e-07,
+        "ci95_high": 9.541103277493245e-07
+      },
+      "regional_pvar": {
+        "scale": 8,
+        "metric": "regional_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.0032342302224322526,
+        "global_mean": 0.0032343166489992446,
+        "spatial_minus_global": -8.642656699177759e-08,
+        "ci95_low": -2.747792114509404e-07,
+        "ci95_high": 9.638019654347768e-08
+      },
+      "signed_crps": {
+        "scale": 8,
+        "metric": "signed_crps",
+        "n_events": 142,
+        "spatial_mean": 0.012528233920073644,
+        "global_mean": 0.012752208662108182,
+        "spatial_minus_global": -0.0002239747420345364,
+        "ci95_low": -0.0002553638315233603,
+        "ci95_high": -0.00019157702273636513
+      },
+      "signed_pvar": {
+        "scale": 8,
+        "metric": "signed_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.00038609300967744716,
+        "global_mean": 0.00026975004216190507,
+        "spatial_minus_global": 0.00011634296751554222,
+        "ci95_low": 0.0001029296890701249,
+        "ci95_high": 0.00013196286659980467
+      },
+      "regional_coverage_0.5": {
+        "scale": 8,
+        "metric": "regional_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.669814997728106,
+        "global_mean": 0.6698269716512707,
+        "spatial_minus_global": -1.1973923164630832e-05,
+        "ci95_low": -3.115666284374618e-05,
+        "ci95_high": 7.299980030107855e-06
+      },
+      "regional_coverage_0.8": {
+        "scale": 8,
+        "metric": "regional_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.8472628025158951,
+        "global_mean": 0.8472753515281737,
+        "spatial_minus_global": -1.2549012278558258e-05,
+        "ci95_low": -2.8809203513416756e-05,
+        "ci95_high": 2.9117893060795662e-06
+      },
+      "regional_coverage_0.9": {
+        "scale": 8,
+        "metric": "regional_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.8998646024581609,
+        "global_mean": 0.899871712957427,
+        "spatial_minus_global": -7.11049926621241e-06,
+        "ci95_low": -2.3442766822759425e-05,
+        "ci95_high": 1.2187754226469833e-05
+      },
+      "regional_coverage_0.95": {
+        "scale": 8,
+        "metric": "regional_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.9289584330736396,
+        "global_mean": 0.9289771019357559,
+        "spatial_minus_global": -1.8668862116189325e-05,
+        "ci95_low": -3.023671744058702e-05,
+        "ci95_high": -6.774203853614226e-06
+      },
+      "signed_coverage_0.5": {
+        "scale": 8,
+        "metric": "signed_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.6471911613232949,
+        "global_mean": 0.6089407509437098,
+        "spatial_minus_global": 0.03825041037958506,
+        "ci95_low": 0.036824374403733394,
+        "ci95_high": 0.03967077261661739
+      },
+      "signed_coverage_0.8": {
+        "scale": 8,
+        "metric": "signed_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.7939537781268556,
+        "global_mean": 0.7553791958488907,
+        "spatial_minus_global": 0.03857458227796491,
+        "ci95_low": 0.036707665403230096,
+        "ci95_high": 0.04036639357597972
+      },
+      "signed_coverage_0.9": {
+        "scale": 8,
+        "metric": "signed_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.8451102252825524,
+        "global_mean": 0.8085361593166347,
+        "spatial_minus_global": 0.03657406596591785,
+        "ci95_low": 0.03465760583110566,
+        "ci95_high": 0.0384789880600882
+      },
+      "signed_coverage_0.95": {
+        "scale": 8,
+        "metric": "signed_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.877396474227311,
+        "global_mean": 0.8429830129907201,
+        "spatial_minus_global": 0.03441346123659063,
+        "ci95_low": 0.032487227194436495,
+        "ci95_high": 0.03631957591133835
+      }
+    },
+    "r16": {
+      "regional_crps": {
+        "scale": 16,
+        "metric": "regional_crps",
+        "n_events": 142,
+        "spatial_mean": 0.024111970556431155,
+        "global_mean": 0.02410926863122821,
+        "spatial_minus_global": 2.7019252029399568e-06,
+        "ci95_low": 1.8091680557213263e-06,
+        "ci95_high": 3.7888955723592274e-06
+      },
+      "regional_pvar": {
+        "scale": 16,
+        "metric": "regional_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.0028079799881882647,
+        "global_mean": 0.0028086305453287417,
+        "spatial_minus_global": -6.505571404766948e-07,
+        "ci95_low": -1.4924730204614916e-06,
+        "ci95_high": 1.308956580521868e-07
+      },
+      "signed_crps": {
+        "scale": 16,
+        "metric": "signed_crps",
+        "n_events": 142,
+        "spatial_mean": 0.01595633233031846,
+        "global_mean": 0.01718435434536525,
+        "spatial_minus_global": -0.0012280220150467866,
+        "ci95_low": -0.0013550860690132065,
+        "ci95_high": -0.0011017228356603945
+      },
+      "signed_pvar": {
+        "scale": 16,
+        "metric": "signed_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.0005737264211423138,
+        "global_mean": 0.000145786459422767,
+        "spatial_minus_global": 0.00042793996171954673,
+        "ci95_low": 0.00037834640059873284,
+        "ci95_high": 0.000486071695757982
+      },
+      "regional_coverage_0.5": {
+        "scale": 16,
+        "metric": "regional_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.6913537699561186,
+        "global_mean": 0.6913743371308024,
+        "spatial_minus_global": -2.056717468389635e-05,
+        "ci95_low": -9.768166497953516e-05,
+        "ci95_high": 5.854250758521551e-05
+      },
+      "regional_coverage_0.8": {
+        "scale": 16,
+        "metric": "regional_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.8631969370193964,
+        "global_mean": 0.8633270833976459,
+        "spatial_minus_global": -0.0001301463782495295,
+        "ci95_low": -0.00019521152744133923,
+        "ci95_high": -6.380028070967478e-05
+      },
+      "regional_coverage_0.9": {
+        "scale": 16,
+        "metric": "regional_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.9116629391273215,
+        "global_mean": 0.9116899875503129,
+        "spatial_minus_global": -2.7048422991259172e-05,
+        "ci95_low": -9.445039576971558e-05,
+        "ci95_high": 5.2082115670504113e-05
+      },
+      "regional_coverage_0.95": {
+        "scale": 16,
+        "metric": "regional_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.9375937985206771,
+        "global_mean": 0.937719328290878,
+        "spatial_minus_global": -0.00012552977020072694,
+        "ci95_low": -0.0001805717683127923,
+        "ci95_high": -7.440229324280781e-05
+      },
+      "signed_coverage_0.5": {
+        "scale": 16,
+        "metric": "signed_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.581219479827066,
+        "global_mean": 0.4420441170037794,
+        "spatial_minus_global": 0.13917536282328666,
+        "ci95_low": 0.13477016055463573,
+        "ci95_high": 0.14367866096590926
+      },
+      "signed_coverage_0.8": {
+        "scale": 16,
+        "metric": "signed_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.7448633973496332,
+        "global_mean": 0.5941349549383992,
+        "spatial_minus_global": 0.15072844241123418,
+        "ci95_low": 0.1450706436264441,
+        "ci95_high": 0.15637482092422544
+      },
+      "signed_coverage_0.9": {
+        "scale": 16,
+        "metric": "signed_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.8042499330656434,
+        "global_mean": 0.6565929254604885,
+        "spatial_minus_global": 0.1476570076051547,
+        "ci95_low": 0.14121604266199408,
+        "ci95_high": 0.15407518846313414
+      },
+      "signed_coverage_0.95": {
+        "scale": 16,
+        "metric": "signed_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.8429617954157191,
+        "global_mean": 0.7005308705813325,
+        "spatial_minus_global": 0.1424309248343867,
+        "ci95_low": 0.13560772550084244,
+        "ci95_high": 0.14913117056921685
+      }
+    },
+    "r32": {
+      "regional_crps": {
+        "scale": 32,
+        "metric": "regional_crps",
+        "n_events": 142,
+        "spatial_mean": 0.019820864171572344,
+        "global_mean": 0.01981126991330345,
+        "spatial_minus_global": 9.594258268893834e-06,
+        "ci95_low": 5.066085377881014e-06,
+        "ci95_high": 1.4565020046432849e-05
+      },
+      "regional_pvar": {
+        "scale": 32,
+        "metric": "regional_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.0018755166743578025,
+        "global_mean": 0.0018794190601013655,
+        "spatial_minus_global": -3.902385743562943e-06,
+        "ci95_low": -7.399376691575168e-06,
+        "ci95_high": -6.552338147789242e-07
+      },
+      "signed_crps": {
+        "scale": 32,
+        "metric": "signed_crps",
+        "n_events": 142,
+        "spatial_mean": 0.016805915550924783,
+        "global_mean": 0.01909329295381879,
+        "spatial_minus_global": -0.0022873774028940043,
+        "ci95_low": -0.0025357090173417094,
+        "ci95_high": -0.0020467159019587175
+      },
+      "signed_pvar": {
+        "scale": 32,
+        "metric": "signed_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.001243869703397467,
+        "global_mean": 0.00014352226162722418,
+        "spatial_minus_global": 0.0011003474417702428,
+        "ci95_low": 0.0009709486395817286,
+        "ci95_high": 0.0012516779620775134
+      },
+      "regional_coverage_0.5": {
+        "scale": 32,
+        "metric": "regional_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.6901172249027362,
+        "global_mean": 0.6903471068645582,
+        "spatial_minus_global": -0.00022988196182196444,
+        "ci95_low": -0.0006377555293200951,
+        "ci95_high": 0.00016659932287198695
+      },
+      "regional_coverage_0.8": {
+        "scale": 32,
+        "metric": "regional_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.8649703533601447,
+        "global_mean": 0.8656116221585822,
+        "spatial_minus_global": -0.0006412687984374425,
+        "ci95_low": -0.000907719688202416,
+        "ci95_high": -0.0003699205124178658
+      },
+      "regional_coverage_0.9": {
+        "scale": 32,
+        "metric": "regional_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.912193831167564,
+        "global_mean": 0.9126879495281728,
+        "spatial_minus_global": -0.0004941183606088447,
+        "ci95_low": -0.0007556772668195121,
+        "ci95_high": -0.00022976306568137878
+      },
+      "regional_coverage_0.95": {
+        "scale": 32,
+        "metric": "regional_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.9371403537847514,
+        "global_mean": 0.9376529087244816,
+        "spatial_minus_global": -0.0005125549397300809,
+        "ci95_low": -0.000739663402249371,
+        "ci95_high": -0.0002681430354940064
+      },
+      "signed_coverage_0.5": {
+        "scale": 32,
+        "metric": "signed_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.6337069113570106,
+        "global_mean": 0.3456490153506783,
+        "spatial_minus_global": 0.2880578960063323,
+        "ci95_low": 0.28100127421118964,
+        "ci95_high": 0.29515381472160473
+      },
+      "signed_coverage_0.8": {
+        "scale": 32,
+        "metric": "signed_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.8155658464193444,
+        "global_mean": 0.5061436109142623,
+        "spatial_minus_global": 0.3094222355050821,
+        "ci95_low": 0.2988352286292966,
+        "ci95_high": 0.31979779485324633
+      },
+      "signed_coverage_0.9": {
+        "scale": 32,
+        "metric": "signed_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.874280173554853,
+        "global_mean": 0.5735151376831996,
+        "spatial_minus_global": 0.30076503587165343,
+        "ci95_low": 0.28866132243138887,
+        "ci95_high": 0.3124698314372496
+      },
+      "signed_coverage_0.95": {
+        "scale": 32,
+        "metric": "signed_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.9085872816339139,
+        "global_mean": 0.6210917232872615,
+        "spatial_minus_global": 0.28749555834665236,
+        "ci95_low": 0.27461646076508034,
+        "ci95_high": 0.2999878629424281
+      }
+    },
+    "r64": {
+      "regional_crps": {
+        "scale": 64,
+        "metric": "regional_crps",
+        "n_events": 142,
+        "spatial_mean": 0.015423312688868485,
+        "global_mean": 0.015392470451648568,
+        "spatial_minus_global": 3.084223721991559e-05,
+        "ci95_low": 1.4117042753109355e-05,
+        "ci95_high": 5.004636160196873e-05
+      },
+      "regional_pvar": {
+        "scale": 64,
+        "metric": "regional_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.0008009241881454691,
+        "global_mean": 0.00081633024685487,
+        "spatial_minus_global": -1.540605870940087e-05,
+        "ci95_low": -2.3335351098470487e-05,
+        "ci95_high": -7.563809735748446e-06
+      },
+      "signed_crps": {
+        "scale": 64,
+        "metric": "signed_crps",
+        "n_events": 142,
+        "spatial_mean": 0.01580871561870652,
+        "global_mean": 0.018316845304489803,
+        "spatial_minus_global": -0.0025081296857832765,
+        "ci95_low": -0.0028642520642294554,
+        "ci95_high": -0.0021894012347079338
+      },
+      "signed_pvar": {
+        "scale": 64,
+        "metric": "signed_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.0014747011133068796,
+        "global_mean": 0.00011162623691188469,
+        "spatial_minus_global": 0.0013630748763949951,
+        "ci95_low": 0.0011988543253062518,
+        "ci95_high": 0.0015597325323528943
+      },
+      "regional_coverage_0.5": {
+        "scale": 64,
+        "metric": "regional_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.6364734062308374,
+        "global_mean": 0.6375064253779035,
+        "spatial_minus_global": -0.0010330191470662704,
+        "ci95_low": -0.002660284538495903,
+        "ci95_high": 0.0006217234747642545
+      },
+      "regional_coverage_0.8": {
+        "scale": 64,
+        "metric": "regional_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.832580943043874,
+        "global_mean": 0.8340227679520503,
+        "spatial_minus_global": -0.0014418249081765747,
+        "ci95_low": -0.0029383802593416146,
+        "ci95_high": 1.2336757370144666e-05
+      },
+      "regional_coverage_0.9": {
+        "scale": 64,
+        "metric": "regional_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.886822083708953,
+        "global_mean": 0.8888441479739077,
+        "spatial_minus_global": -0.0020220642649546802,
+        "ci95_low": -0.0031057499278322282,
+        "ci95_high": -0.0009510736528981258
+      },
+      "regional_coverage_0.95": {
+        "scale": 64,
+        "metric": "regional_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.9163565173475741,
+        "global_mean": 0.9186908535335095,
+        "spatial_minus_global": -0.0023343361859354474,
+        "ci95_low": -0.00323023429353142,
+        "ci95_high": -0.0014224134714573657
+      },
+      "signed_coverage_0.5": {
+        "scale": 64,
+        "metric": "signed_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.677646030329399,
+        "global_mean": 0.27585040918008097,
+        "spatial_minus_global": 0.40179562114931794,
+        "ci95_low": 0.39342870277149594,
+        "ci95_high": 0.40993662482087134
+      },
+      "signed_coverage_0.8": {
+        "scale": 64,
+        "metric": "signed_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.871042768680511,
+        "global_mean": 0.44122113886731784,
+        "spatial_minus_global": 0.4298216298131933,
+        "ci95_low": 0.41752637073692767,
+        "ci95_high": 0.44189348932280825
+      },
+      "signed_coverage_0.9": {
+        "scale": 64,
+        "metric": "signed_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.9242860257206623,
+        "global_mean": 0.5157470226736615,
+        "spatial_minus_global": 0.4085390030470007,
+        "ci95_low": 0.39395085335433094,
+        "ci95_high": 0.4230602513301437
+      },
+      "signed_coverage_0.95": {
+        "scale": 64,
+        "metric": "signed_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.9507133349617359,
+        "global_mean": 0.5680432876798552,
+        "spatial_minus_global": 0.3826700472818807,
+        "ci95_low": 0.3668772596528968,
+        "ci95_high": 0.39865784292971085
+      }
+    },
+    "r128": {
+      "regional_crps": {
+        "scale": 128,
+        "metric": "regional_crps",
+        "n_events": 142,
+        "spatial_mean": 0.011616167969226038,
+        "global_mean": 0.011527750858980081,
+        "spatial_minus_global": 8.841711024595586e-05,
+        "ci95_low": 3.6043870537310803e-05,
+        "ci95_high": 0.0001507572902944067
+      },
+      "regional_pvar": {
+        "scale": 128,
+        "metric": "regional_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.0002522649727896886,
+        "global_mean": 0.00030070928347930326,
+        "spatial_minus_global": -4.8444310689614734e-05,
+        "ci95_low": -5.978522784520239e-05,
+        "ci95_high": -3.864725134225071e-05
+      },
+      "signed_crps": {
+        "scale": 128,
+        "metric": "signed_crps",
+        "n_events": 142,
+        "spatial_mean": 0.013433689730105178,
+        "global_mean": 0.01559932904383677,
+        "spatial_minus_global": -0.002165639313731591,
+        "ci95_low": -0.0025692701052284907,
+        "ci95_high": -0.0018121442565266722
+      },
+      "signed_pvar": {
+        "scale": 128,
+        "metric": "signed_pvar",
+        "n_events": 142,
+        "spatial_mean": 0.000785124407996259,
+        "global_mean": 6.515368779477908e-05,
+        "spatial_minus_global": 0.0007199707202014797,
+        "ci95_low": 0.0006303046804994591,
+        "ci95_high": 0.0008297647202922199
+      },
+      "regional_coverage_0.5": {
+        "scale": 128,
+        "metric": "regional_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.5410952872088612,
+        "global_mean": 0.5648816550136497,
+        "spatial_minus_global": -0.023786367804788617,
+        "ci95_low": -0.03138021546971366,
+        "ci95_high": -0.01690838284505028
+      },
+      "regional_coverage_0.8": {
+        "scale": 128,
+        "metric": "regional_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.778977638212766,
+        "global_mean": 0.7986923281769783,
+        "spatial_minus_global": -0.019714689964212197,
+        "ci95_low": -0.02480472985223301,
+        "ci95_high": -0.015006037803315336
+      },
+      "regional_coverage_0.9": {
+        "scale": 128,
+        "metric": "regional_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.8495997284792765,
+        "global_mean": 0.8653338670349328,
+        "spatial_minus_global": -0.015734138555656276,
+        "ci95_low": -0.019636686088838,
+        "ci95_high": -0.011996169606691316
+      },
+      "regional_coverage_0.95": {
+        "scale": 128,
+        "metric": "regional_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.8859779673793559,
+        "global_mean": 0.8993798775327873,
+        "spatial_minus_global": -0.013401910153431371,
+        "ci95_low": -0.01707118303992898,
+        "ci95_high": -0.009770786823993374
+      },
+      "signed_coverage_0.5": {
+        "scale": 128,
+        "metric": "signed_coverage_0.5",
+        "n_events": 142,
+        "spatial_mean": 0.6266905656972591,
+        "global_mean": 0.21920669680581703,
+        "spatial_minus_global": 0.4074838688914421,
+        "ci95_low": 0.39207282518486725,
+        "ci95_high": 0.42314847832298574
+      },
+      "signed_coverage_0.8": {
+        "scale": 128,
+        "metric": "signed_coverage_0.8",
+        "n_events": 142,
+        "spatial_mean": 0.8444916539336337,
+        "global_mean": 0.38343525633709813,
+        "spatial_minus_global": 0.4610563975965355,
+        "ci95_low": 0.4494595000007414,
+        "ci95_high": 0.4723399327388817
+      },
+      "signed_coverage_0.9": {
+        "scale": 128,
+        "metric": "signed_coverage_0.9",
+        "n_events": 142,
+        "spatial_mean": 0.9058805021958815,
+        "global_mean": 0.46416442779560924,
+        "spatial_minus_global": 0.44171607440027233,
+        "ci95_low": 0.4289320241438176,
+        "ci95_high": 0.4540976992602605
+      },
+      "signed_coverage_0.95": {
+        "scale": 128,
+        "metric": "signed_coverage_0.95",
+        "n_events": 142,
+        "spatial_mean": 0.9366731890201674,
+        "global_mean": 0.5202640961704571,
+        "spatial_minus_global": 0.4164090928497101,
+        "ci95_low": 0.4014004892208198,
+        "ci95_high": 0.4315002709273916
+      }
+    }
+  }
+}

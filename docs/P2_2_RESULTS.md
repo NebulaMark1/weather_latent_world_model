@@ -268,6 +268,17 @@ P22 仍低于 1，但比 M1/P21 更接近 1；signed coverage 也显示显著方
 
 ### 6.1 Variance-matched Global（逐尺度诊断基线）
 
+> **P2.3A correction（2026-12-20）**：P2.2 的
+> `calibrate_p22_variance_match.py` 对 `v0`、`v1_global`、`v1_spatial`、
+> `latent_var` 使用了未加 valid mask 的 `.mean()`，只有 spatial total
+> variance 用了 mask。P2.3A 统一为先沿 MC 维平均、再对同一 valid mask 做
+> masked mean，并加入分量求和、rho 范围与匹配方差断言。旧结果原样保留在
+> 本文件及 `outputs/p23a-diagnostics/legacy_p22_variance/`；修正后的
+> rho 为 8/16/32/64/128 = 0.4805/0.4297/0.2993/0.1387/0.0571，
+> 修正后的 independent comparison 与 bootstrap 见
+> [P2_3A_RESULTS.md](P2_3A_RESULTS.md)。下面的
+> P2.2 数值仅作为历史记录，不再作为机制结论依据。
+
 对 P2.1 Spatial l16 rho=.5，在 calibration 上按 scale 匹配 regional mean
 平均 predictive variance，得到 matched global rho：
 

@@ -1,0 +1,523 @@
+{
+  "n_candidates": 33,
+  "spatial_rho_subsets": {
+    "small_rho0.5": [
+      0.5
+    ],
+    "medium_rho0.25_0.5": [
+      0.25,
+      0.5
+    ],
+    "main_rho0.25_0.5_0.75": [
+      0.25,
+      0.5,
+      0.75
+    ]
+  },
+  "candidates": [
+    {
+      "name": "independent",
+      "family": "independent",
+      "weights": {
+        "independent": 1.0,
+        "finite": {},
+        "global_shared": 0.0
+      },
+      "spatial_rho": null,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "global_rho0.25",
+      "family": "global",
+      "weights": {
+        "independent": 0.75,
+        "finite": {},
+        "global_shared": 0.25
+      },
+      "spatial_rho": null,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "global_rho0.3",
+      "family": "global",
+      "weights": {
+        "independent": 0.7,
+        "finite": {},
+        "global_shared": 0.3
+      },
+      "spatial_rho": null,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "global_rho0.5",
+      "family": "global",
+      "weights": {
+        "independent": 0.5,
+        "finite": {},
+        "global_shared": 0.5
+      },
+      "spatial_rho": null,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l4_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "4": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l4_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "4": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l4_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "4": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l8_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "8": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l8_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "8": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l8_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "8": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l12_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "12": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l12_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "12": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l12_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "12": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l16_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "16": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l16_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "16": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l16_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "16": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l20_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "20": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l20_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "20": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [
+        "P22_M1_regional_l20_rho0.5"
+      ],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l20_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "20": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l24_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "24": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l24_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "24": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l24_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "24": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l32_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "32": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l32_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "32": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l32_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "32": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l64_rho0.25",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.75,
+        "finite": {
+          "64": 0.25
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.25,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l64_rho0.5",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "64": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.5,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "spatial_l64_rho0.75",
+      "family": "spatial",
+      "weights": {
+        "independent": 0.25,
+        "finite": {
+          "64": 0.75
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": 0.75,
+      "aliases": [],
+      "always_include": false,
+      "family_components": []
+    },
+    {
+      "name": "P22_M1_joint_l16_rho0.625",
+      "family": "P22_M1_joint",
+      "weights": {
+        "independent": 0.375,
+        "finite": {
+          "16": 0.625
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": null,
+      "aliases": [
+        "P22_M1_joint"
+      ],
+      "always_include": true,
+      "family_components": []
+    },
+    {
+      "name": "P22_M2_ind16_global",
+      "family": "P22_M2",
+      "weights": {
+        "independent": 0.425,
+        "finite": {
+          "16": 0.55
+        },
+        "global_shared": 0.025
+      },
+      "spatial_rho": null,
+      "aliases": [
+        "P22_M2"
+      ],
+      "always_include": true,
+      "family_components": []
+    },
+    {
+      "name": "P22_M3_ind16_l64",
+      "family": "P22_M3",
+      "weights": {
+        "independent": 0.475,
+        "finite": {
+          "16": 0.45,
+          "64": 0.075
+        },
+        "global_shared": 0.0
+      },
+      "spatial_rho": null,
+      "aliases": [
+        "P22_M3"
+      ],
+      "always_include": true,
+      "family_components": []
+    },
+    {
+      "name": "P22_M5_regional",
+      "family": "P22_M5",
+      "weights": {
+        "independent": 0.275,
+        "finite": {
+          "4": 0.35,
+          "16": 0.275,
+          "64": 0.0
+        },
+        "global_shared": 0.1
+      },
+      "spatial_rho": null,
+      "aliases": [
+        "P22_M5_regional"
+      ],
+      "always_include": true,
+      "family_components": []
+    },
+    {
+      "name": "P22_M5_joint",
+      "family": "P22_M5",
+      "weights": {
+        "independent": 0.3,
+        "finite": {
+          "4": 0.3,
+          "16": 0.3,
+          "64": 0.05
+        },
+        "global_shared": 0.05
+      },
+      "spatial_rho": null,
+      "aliases": [
+        "P22_M5_joint"
+      ],
+      "always_include": true,
+      "family_components": []
+    }
+  ]
+}

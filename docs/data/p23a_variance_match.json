@@ -1,0 +1,30 @@
+{
+  "spatial_config": {
+    "independent": 0.5,
+    "finite": [
+      {
+        "length": 16.0,
+        "weight": 0.5
+      }
+    ],
+    "global_shared": 0.0
+  },
+  "manifest_csv": "outputs/p2-diagnostics/calibration/calibration_windows_one_per_event_valid.csv",
+  "n_windows": 71,
+  "component_sum_max_error": 9.313225746154785e-10,
+  "assert_rho_range": [
+    0.0,
+    0.5
+  ],
+  "mean_v0_masked": true,
+  "mean_v1_global_masked": true,
+  "mean_v1_spatial_masked": true,
+  "mean_latent_masked": true,
+  "matched_rho_by_scale": {
+    "8": 0.4804839445848179,
+    "16": 0.429723124080331,
+    "32": 0.2992679279605365,
+    "64": 0.13872269470380086,
+    "128": 0.05711393836053412
+  }
+}

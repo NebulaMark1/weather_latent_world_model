@@ -1,0 +1,239 @@
+{
+  "n_bootstrap": 5000,
+  "seed": 0,
+  "details": {
+    "r8": {
+      "signed_crps": {
+        "n_events": 142,
+        "spatial_mean": 0.01252781360386381,
+        "global_mean": 0.0127516307304669,
+        "spatial_minus_global": -0.0002238171266030895,
+        "ci95_low": -0.0002551008817288457,
+        "ci95_high": -0.00019204804302923995
+      },
+      "signed_predictive_variance": {
+        "n_events": 142,
+        "spatial_mean": 0.00038604474357283215,
+        "global_mean": 0.00026978076861891115,
+        "spatial_minus_global": 0.00011626397495392096,
+        "ci95_low": 0.0001024885069923166,
+        "ci95_high": 0.00013102689629397872
+      },
+      "signed_coverage_0.5": {
+        "n_events": 142,
+        "spatial_mean": 0.6471727301711712,
+        "global_mean": 0.6090372818475578,
+        "spatial_minus_global": 0.03813544832361328,
+        "ci95_low": 0.03676493163678914,
+        "ci95_high": 0.0395275990709403
+      },
+      "signed_coverage_0.9": {
+        "n_events": 142,
+        "spatial_mean": 0.8451142526436031,
+        "global_mean": 0.8085518718277932,
+        "spatial_minus_global": 0.03656238081580994,
+        "ci95_low": 0.034628222271572,
+        "ci95_high": 0.03848731849933106
+      }
+    },
+    "r16": {
+      "signed_crps": {
+        "n_events": 142,
+        "spatial_mean": 0.015955588754352285,
+        "global_mean": 0.01718273645045306,
+        "spatial_minus_global": -0.0012271476961007739,
+        "ci95_low": -0.0013528228458743045,
+        "ci95_high": -0.0010974718648402632
+      },
+      "signed_predictive_variance": {
+        "n_events": 142,
+        "spatial_mean": 0.0005736456905743085,
+        "global_mean": 0.00014624650419883933,
+        "spatial_minus_global": 0.00042739918637546917,
+        "ci95_low": 0.00037559532613557417,
+        "ci95_high": 0.00048513636196026005
+      },
+      "signed_coverage_0.5": {
+        "n_events": 142,
+        "spatial_mean": 0.5811521495303553,
+        "global_mean": 0.4423278305968776,
+        "spatial_minus_global": 0.13882431893347771,
+        "ci95_low": 0.13448459244842478,
+        "ci95_high": 0.14304280662870417
+      },
+      "signed_coverage_0.9": {
+        "n_events": 142,
+        "spatial_mean": 0.8044499479821786,
+        "global_mean": 0.6569716259342048,
+        "spatial_minus_global": 0.14747832204797387,
+        "ci95_low": 0.14085248106773818,
+        "ci95_high": 0.15399616645404032
+      }
+    },
+    "r32": {
+      "signed_crps": {
+        "n_events": 142,
+        "spatial_mean": 0.016805219906419387,
+        "global_mean": 0.019089421190834663,
+        "spatial_minus_global": -0.002284201284415275,
+        "ci95_low": -0.0025233570019983875,
+        "ci95_high": -0.0020292553995385804
+      },
+      "signed_predictive_variance": {
+        "n_events": 142,
+        "spatial_mean": 0.0012436319328278662,
+        "global_mean": 0.00014672298803453834,
+        "spatial_minus_global": 0.001096908944793328,
+        "ci95_low": 0.0009634775521548322,
+        "ci95_high": 0.0012452755067472745
+      },
+      "signed_coverage_0.5": {
+        "n_events": 142,
+        "spatial_mean": 0.6337648951188461,
+        "global_mean": 0.34622474904973466,
+        "spatial_minus_global": 0.28754014606911127,
+        "ci95_low": 0.2803124428516215,
+        "ci95_high": 0.2943383008262618
+      },
+      "signed_coverage_0.9": {
+        "n_events": 142,
+        "spatial_mean": 0.8742936010189883,
+        "global_mean": 0.5743200946184028,
+        "spatial_minus_global": 0.29997350640058557,
+        "ci95_low": 0.2875622742542206,
+        "ci95_high": 0.311933702613967
+      }
+    },
+    "r64": {
+      "signed_crps": {
+        "n_events": 142,
+        "spatial_mean": 0.015809825026262492,
+        "global_mean": 0.018309880312175477,
+        "spatial_minus_global": -0.0025000552859129883,
+        "ci95_low": -0.0028428852579729406,
+        "ci95_high": -0.002167425596711402
+      },
+      "signed_predictive_variance": {
+        "n_events": 142,
+        "spatial_mean": 0.0014744455929657254,
+        "global_mean": 0.00011858942343146657,
+        "spatial_minus_global": 0.0013558561695342587,
+        "ci95_low": 0.001186583372821808,
+        "ci95_high": 0.001546068851946776
+      },
+      "signed_coverage_0.5": {
+        "n_events": 142,
+        "spatial_mean": 0.6777277977428312,
+        "global_mean": 0.27707688142416165,
+        "spatial_minus_global": 0.40065091631866967,
+        "ci95_low": 0.39231585588828044,
+        "ci95_high": 0.4081650925344168
+      },
+      "signed_coverage_0.9": {
+        "n_events": 142,
+        "spatial_mean": 0.9239538665434122,
+        "global_mean": 0.5177862520059872,
+        "spatial_minus_global": 0.40616761453742467,
+        "ci95_low": 0.3911262337098381,
+        "ci95_high": 0.42082593600219836
+      }
+    },
+    "r128": {
+      "signed_crps": {
+        "n_events": 142,
+        "spatial_mean": 0.013446220821114492,
+        "global_mean": 0.015643878211273474,
+        "spatial_minus_global": -0.002197657390158981,
+        "ci95_low": -0.0025958863306012364,
+        "ci95_high": -0.0018306432414388978
+      },
+      "signed_predictive_variance": {
+        "n_events": 142,
+        "spatial_mean": 0.0007850239448141655,
+        "global_mean": 6.624460589881496e-05,
+        "spatial_minus_global": 0.0007187793389153505,
+        "ci95_low": 0.0006289855097888987,
+        "ci95_high": 0.000823557492462031
+      },
+      "signed_coverage_0.5": {
+        "n_events": 142,
+        "spatial_mean": 0.6259405947158584,
+        "global_mean": 0.21937912437646226,
+        "spatial_minus_global": 0.406561470339396,
+        "ci95_low": 0.39084114550649635,
+        "ci95_high": 0.4217267115694671
+      },
+      "signed_coverage_0.9": {
+        "n_events": 142,
+        "spatial_mean": 0.9060460609819034,
+        "global_mean": 0.46115921890548883,
+        "spatial_minus_global": 0.4448868420764145,
+        "ci95_low": 0.4310861661075161,
+        "ci95_high": 0.4581586461306838
+      }
+    }
+  },
+  "rho_by_scale": [
+    {
+      "scale": 8,
+      "n_events": 142,
+      "rho_mean": 0.4805234893107078,
+      "rho_min": 0.4764845371246338,
+      "rho_max": 0.4990254044532776,
+      "rho_q25": 0.4804969877004623,
+      "rho_median": 0.48051421344280243,
+      "rho_q75": 0.48054501414299006,
+      "bad_components": 0,
+      "metric_valid_regions": 3773969
+    },
+    {
+      "scale": 16,
+      "n_events": 142,
+      "rho_mean": 0.42956510459033537,
+      "rho_min": 0.4028840959072113,
+      "rho_max": 0.4990254044532776,
+      "rho_q25": 0.42930761724710464,
+      "rho_median": 0.42950612306594843,
+      "rho_q75": 0.4298124760389328,
+      "bad_components": 0,
+      "metric_valid_regions": 943639
+    },
+    {
+      "scale": 32,
+      "n_events": 142,
+      "rho_mean": 0.2979003707288016,
+      "rho_min": 0.2484810948371887,
+      "rho_max": 0.4990254044532776,
+      "rho_q25": 0.2963893488049507,
+      "rho_median": 0.29767967760562897,
+      "rho_q75": 0.2991062998771667,
+      "bad_components": 0,
+      "metric_valid_regions": 236003
+    },
+    {
+      "scale": 64,
+      "n_events": 142,
+      "rho_mean": 0.13691110562690545,
+      "rho_min": 0.1049207001924514,
+      "rho_max": 0.4974086582660675,
+      "rho_q25": 0.13326642289757723,
+      "rho_median": 0.1358309611678123,
+      "rho_q75": 0.1396557874977588,
+      "bad_components": 0,
+      "metric_valid_regions": 59047
+    },
+    {
+      "scale": 128,
+      "n_events": 142,
+      "rho_mean": 0.05217145173482487,
+      "rho_min": 0.0369803234934806,
+      "rho_max": 0.2531330585479736,
+      "rho_q25": 0.04852341208606952,
+      "rho_median": 0.05117678456008425,
+      "rho_q75": 0.055415130220353576,
+      "bad_components": 0,
+      "metric_valid_regions": 14770
+    }
+  ],
+  "note": "Per-region rho is computed from regional-mean conditional variances, then reused for the three signed projections. This is a diagnostic control, not a single unified generative model."
+}

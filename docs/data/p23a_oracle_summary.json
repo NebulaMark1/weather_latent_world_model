@@ -1,0 +1,12 @@
+{
+  "candidate_library_size": 33,
+  "fixed_candidates_by_objective": {
+    "regional": "P22_M5_joint",
+    "signed": "spatial_l12_rho0.5",
+    "joint": "P22_M5_joint"
+  },
+  "regional_reference": 0.022230438888072968,
+  "signed_reference": 0.013872886076569557,
+  "fixed_name": "P22_M1_joint_l16_rho0.625",
+  "oracle_note": "All oracle scores use independent target values for candidate selection and are diagnostic only; they are not deployable."
+}

@@ -1,0 +1,10 @@
+selection_objective,selected_candidate,evaluation_objective,independent_score
+regional,P22_M5_joint,regional,0.020164063200354576
+regional,P22_M5_joint,signed,0.014852359890937805
+regional,P22_M5_joint,joint,0.9888253808021545
+signed,spatial_l12_rho0.5,regional,0.020221294835209846
+signed,spatial_l12_rho0.5,signed,0.014844821766018867
+signed,spatial_l12_rho0.5,joint,0.9898410439491272
+joint,P22_M5_joint,regional,0.020164063200354576
+joint,P22_M5_joint,signed,0.014852359890937805
+joint,P22_M5_joint,joint,0.9888253808021545

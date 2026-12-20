@@ -1,0 +1,29 @@
+{
+  "checkpoint": "outputs/cnoload-region-u-mc2-scale1254-b2-v1/best_150.pt",
+  "manifest_csv": "outputs/p21-diagnostics/independent/independent_windows_target_valid.csv",
+  "spatial_config": {
+    "independent": 0.5,
+    "finite": [
+      {
+        "length": 16.0,
+        "weight": 0.5
+      }
+    ],
+    "global_shared": 0.0
+  },
+  "scales": [
+    8,
+    16,
+    32,
+    64,
+    128
+  ],
+  "coverage_levels": [
+    0.5,
+    0.9
+  ],
+  "max_mean_variance_error": 7.450580596923828e-09,
+  "max_mean_crps_error": 2.5388967594963674e-09,
+  "diagnostic": "per-component/lead/region rho from regional-mean conditional variances; not a unified generative model",
+  "elapsed_sec": 2448.754875898361
+}

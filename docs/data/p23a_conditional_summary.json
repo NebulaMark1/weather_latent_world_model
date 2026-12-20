@@ -1,0 +1,32 @@
+{
+  "feature_columns": [
+    "forecast_lead",
+    "hist_vil_mean",
+    "hist_vil_std",
+    "hist_vil_max",
+    "hist_strong_area_fraction",
+    "hist_recent_trend",
+    "hist_frame_change",
+    "sigma_mean_event",
+    "sigma_std_event",
+    "sigma_mean_lead",
+    "sigma_std_lead"
+  ],
+  "n_folds": 5,
+  "seed": 0,
+  "candidate_library_size": 33,
+  "intensity_threshold": 0.07644784450531,
+  "ridge_alphas": {
+    "regional": 100.0,
+    "signed": 100.0,
+    "joint": 100.0
+  },
+  "mlp": {
+    "hidden_layer_sizes": [
+      32
+    ],
+    "alpha": 0.01,
+    "max_iter": 500
+  },
+  "note": "Feature and hyperparameter selection uses calibration event-split CV only; independent evaluation is locked to the calibration policy."
+}
