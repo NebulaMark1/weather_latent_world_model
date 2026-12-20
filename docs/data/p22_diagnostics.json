@@ -1,0 +1,69 @@
+{
+  "checkpoint": "outputs/cnoload-region-u-mc2-scale1254-b2-v1/best.pt",
+  "manifest_csv": "outputs/p21-diagnostics/independent/independent_windows_target_valid.csv",
+  "configs": [
+    {
+      "label": "M1_spatial",
+      "noise_config": {
+        "independent": 0.5,
+        "finite": [
+          {
+            "length": 20.0,
+            "weight": 0.5
+          }
+        ],
+        "global_shared": 0.0
+      }
+    },
+    {
+      "label": "P22_joint_best",
+      "noise_config": {
+        "independent": 0.3,
+        "finite": [
+          {
+            "length": 4.0,
+            "weight": 0.3
+          },
+          {
+            "length": 16.0,
+            "weight": 0.3
+          },
+          {
+            "length": 64.0,
+            "weight": 0.05
+          }
+        ],
+        "global_shared": 0.050000000000000044
+      }
+    }
+  ],
+  "scales": [
+    8,
+    16,
+    32,
+    64,
+    128
+  ],
+  "coverage_levels": [
+    0.5,
+    0.8,
+    0.9,
+    0.95
+  ],
+  "lead_groups": [
+    [
+      0,
+      4
+    ],
+    [
+      4,
+      8
+    ],
+    [
+      8,
+      12
+    ]
+  ],
+  "intensity_threshold": 0.07644784450531006,
+  "n_events": 142
+}

@@ -20,11 +20,16 @@ from sevir_hwlm.data.datamodule import collate_batch, create_dataset  # noqa: E4
 from sevir_hwlm.evaluation.spatial_correlation import (  # noqa: E402
     FiniteGaussianField,
 )
+from sevir_hwlm.evaluation.multiscale_noise import (  # noqa: E402
+    SpatialNoiseConfig,
+    combine_projection_variance,
+)
 from sevir_hwlm.evaluation.spatial_projection import (  # noqa: E402
     projection_variance_terms,
 )
 from sevir_hwlm.metrics.probabilistic import (  # noqa: E402
     regional_analytic_from_moments,
+    regional_mean,
 )
 from sevir_hwlm.metrics.projections import (  # noqa: E402
     PROJECTIONS,
@@ -66,6 +71,19 @@ def main() -> None:
         nargs="+",
         type=float,
         default=[0.5, 0.9],
+    )
+    parser.add_argument(
+        "--noise-config-json",
+        default=None,
+        help="P2.2 multi-scale SpatialNoiseConfig JSON file",
+    )
+    parser.add_argument(
+        "--global-rho-per-scale-json",
+        default=None,
+        help=(
+            "variance-matched global diagnostic: JSON mapping scale->rho; "
+            "not a unified generative model"
+        ),
     )
     parser.add_argument("--center-fraction", type=float, default=0.5)
     parser.add_argument("--no-sample-global", action="store_true")
@@ -115,6 +133,49 @@ def main() -> None:
             )
     if not 0.0 < args.center_fraction <= 1.0:
         raise SystemExit("--center-fraction must be in (0,1]")
+    noise_config = (
+        SpatialNoiseConfig.from_json_file(args.noise_config_json)
+        if args.noise_config_json is not None
+        else None
+    )
+    rho_map = (
+        {
+            int(scale): float(value)
+            for scale, value in json.loads(
+                Path(args.global_rho_per_scale_json).read_text(
+                    encoding="utf-8"
+                )
+            ).items()
+        }
+        if args.global_rho_per_scale_json is not None
+        else None
+    )
+    if noise_config is not None and rho_map is not None:
+        raise SystemExit(
+            "use either --noise-config-json or "
+            "--global-rho-per-scale-json"
+        )
+    if noise_config is not None:
+        if use_a2 or not local_gaussian:
+            raise SystemExit(
+                "--noise-config-json requires a local/hierarchical model"
+            )
+        if rho > 0 or correlation_length is not None:
+            raise SystemExit(
+                "use either --noise-config-json or legacy "
+                "--shared-noise-rho/--correlation-length"
+            )
+    if rho_map is not None:
+        if use_a2 or not local_gaussian:
+            raise SystemExit(
+                "--global-rho-per-scale-json requires a local model"
+            )
+        if rho > 0 or correlation_length is not None:
+            raise SystemExit(
+                "rho map cannot be combined with legacy rho/length"
+            )
+        if any(not 0.0 <= value <= 1.0 for value in rho_map.values()):
+            raise SystemExit("rho map values must be in [0, 1]")
 
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -133,6 +194,16 @@ def main() -> None:
         )
         if correlation_length is not None
         else None
+    )
+    multiscale_fields = (
+        noise_config.move_fields(
+            height=int(cfg["data"].get("vil_height", 384)),
+            width=int(cfg["data"].get("vil_width", 384)),
+            device=device,
+            dtype=torch.float32,
+        )
+        if noise_config is not None
+        else {}
     )
     coverage_levels = tuple(float(level) for level in args.coverage_levels)
     dataset = create_dataset(
@@ -229,7 +300,77 @@ def main() -> None:
             window_metrics: dict[str, float] = {}
             for scale in scales:
                 for projection in projections:
-                    if (
+                    if noise_config is not None or rho_map is not None:
+                        if noise_config is not None:
+                            scale_config = noise_config
+                            scale_fields = [
+                                multiscale_fields[length]
+                                for length, _ in noise_config.finite
+                            ]
+                        else:
+                            if scale not in rho_map:
+                                raise SystemExit(
+                                    "rho map is missing scale "
+                                    f"{scale}"
+                                )
+                            scale_rho = rho_map[scale]
+                            scale_config = SpatialNoiseConfig(
+                                independent=1.0 - scale_rho,
+                                global_shared=scale_rho,
+                            )
+                            scale_fields = []
+                        if projection == "mean":
+                            target_proj, _ = regional_mean(
+                                target, target_mask, scale
+                            )
+                            mask_expanded = target_mask.unsqueeze(
+                                0
+                            ).expand_as(component_means_tensor)
+                            comp_proj = regional_mean(
+                                component_means_tensor,
+                                mask_expanded,
+                                scale,
+                            )[0]
+                            terms = projection_variance_terms(
+                                target_mask,
+                                component_logvars_tensor,
+                                scale,
+                                "mean",
+                                center_fraction=float(
+                                    args.center_fraction
+                                ),
+                                finite_fields=scale_fields,
+                            )
+                        else:
+                            target_proj, comp_proj, _, _ = (
+                                projection_moments(
+                                    target,
+                                    target_mask,
+                                    component_means_tensor,
+                                    component_logvars_tensor,
+                                    scale,
+                                    projection,
+                                    rho=0.0,
+                                    center_fraction=float(
+                                        args.center_fraction
+                                    ),
+                                )
+                            )
+                            terms = projection_variance_terms(
+                                target_mask,
+                                component_logvars_tensor,
+                                scale,
+                                projection,
+                                center_fraction=float(
+                                    args.center_fraction
+                                ),
+                                finite_fields=scale_fields,
+                            )
+                        comp_var = combine_projection_variance(
+                            terms, scale_config
+                        )
+                        valid = terms["valid"].float()
+                    elif (
                         finite_field is not None
                         and local_gaussian
                         and rho > 0
@@ -439,6 +580,14 @@ def main() -> None:
         ),
         "shared_noise_rho": rho,
         "correlation_length": correlation_length,
+        "noise_config": (
+            noise_config.to_dict() if noise_config is not None else None
+        ),
+        "global_rho_per_scale": (
+            {str(key): value for key, value in rho_map.items()}
+            if rho_map is not None
+            else None
+        ),
         "sampling": model_kwargs,
         "scales": scales,
         "projections": {
@@ -468,6 +617,10 @@ def main() -> None:
                     "model_type": record["model_type"],
                     "shared_noise_rho": rho,
                     "correlation_length": correlation_length,
+                    "noise_config": record["noise_config"],
+                    "global_rho_per_scale": record[
+                        "global_rho_per_scale"
+                    ],
                 }
                 for key, value in accum["sums"].items():
                     row[key] = value / float(accum["n_windows"])

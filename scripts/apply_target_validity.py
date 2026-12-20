@@ -18,6 +18,8 @@ METADATA_KEYS = {
     "model_type",
     "shared_noise_rho",
     "correlation_length",
+    "noise_config",
+    "global_rho_per_scale",
     "sampling",
 }
 

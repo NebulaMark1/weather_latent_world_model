@@ -1,0 +1,352 @@
+{
+  "note": "signed auxiliary search is restricted to this regional shortlist; no independent data are used",
+  "n_shortlist": 19,
+  "n_candidates_total": 1798,
+  "candidates": [
+    {
+      "family": "M0_global",
+      "name": "M0_global_rho0.25",
+      "weights": {
+        "independent": 0.75,
+        "finite": {},
+        "global_shared": 0.25
+      },
+      "family_components": [
+        "independent",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M1_spatial",
+      "name": "M1_spatial_l20_rho0.5",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "20": 0.5
+        },
+        "global_shared": 0.0
+      },
+      "family_components": [
+        "independent",
+        "20"
+      ]
+    },
+    {
+      "family": "M2_ind16_global",
+      "name": "M2_ind16_global_ind0.425_l160.550_g0.025",
+      "weights": {
+        "independent": 0.425,
+        "finite": {
+          "16": 0.55
+        },
+        "global_shared": 0.02499999999999991
+      },
+      "family_components": [
+        "independent",
+        "16",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M3_ind16_l64",
+      "name": "M3_ind16_l64_ind0.475_l160.450_l640.075",
+      "weights": {
+        "independent": 0.475,
+        "finite": {
+          "16": 0.45,
+          "64": 0.07499999999999996
+        },
+        "global_shared": 0.0
+      },
+      "family_components": [
+        "independent",
+        "16",
+        "64"
+      ]
+    },
+    {
+      "family": "M4_ind16_l64_global",
+      "name": "M4_ind16_l64_global_ind0.475_l160.450_l640.075_g0.000",
+      "weights": {
+        "independent": 0.475,
+        "finite": {
+          "16": 0.45,
+          "64": 0.075
+        },
+        "global_shared": 0.0
+      },
+      "family_components": [
+        "independent",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.275_l40.350_l160.275_l640.000_g0.100",
+      "weights": {
+        "independent": 0.275,
+        "finite": {
+          "4": 0.35,
+          "16": 0.275,
+          "64": 0.0
+        },
+        "global_shared": 0.09999999999999998
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.300_l40.300_l160.300_l640.025_g0.075",
+      "weights": {
+        "independent": 0.3,
+        "finite": {
+          "4": 0.3,
+          "16": 0.3,
+          "64": 0.025
+        },
+        "global_shared": 0.07500000000000007
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.275_l40.325_l160.300_l640.025_g0.075",
+      "weights": {
+        "independent": 0.275,
+        "finite": {
+          "4": 0.325,
+          "16": 0.3,
+          "64": 0.025
+        },
+        "global_shared": 0.07499999999999984
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.300_l40.300_l160.300_l640.000_g0.100",
+      "weights": {
+        "independent": 0.3,
+        "finite": {
+          "4": 0.3,
+          "16": 0.3,
+          "64": 0.0
+        },
+        "global_shared": 0.1
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.275_l40.325_l160.300_l640.050_g0.050",
+      "weights": {
+        "independent": 0.275,
+        "finite": {
+          "4": 0.325,
+          "16": 0.3,
+          "64": 0.05
+        },
+        "global_shared": 0.04999999999999982
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.300_l40.300_l160.300_l640.050_g0.050",
+      "weights": {
+        "independent": 0.3,
+        "finite": {
+          "4": 0.3,
+          "16": 0.3,
+          "64": 0.05
+        },
+        "global_shared": 0.050000000000000044
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.275_l40.325_l160.300_l640.000_g0.100",
+      "weights": {
+        "independent": 0.275,
+        "finite": {
+          "4": 0.325,
+          "16": 0.3,
+          "64": 0.0
+        },
+        "global_shared": 0.09999999999999987
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.275_l40.350_l160.250_l640.050_g0.075",
+      "weights": {
+        "independent": 0.275,
+        "finite": {
+          "4": 0.35,
+          "16": 0.25,
+          "64": 0.05
+        },
+        "global_shared": 0.07499999999999996
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.275_l40.350_l160.275_l640.025_g0.075",
+      "weights": {
+        "independent": 0.275,
+        "finite": {
+          "4": 0.35,
+          "16": 0.275,
+          "64": 0.025
+        },
+        "global_shared": 0.07499999999999996
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M5_ind4_l16_l64_global",
+      "name": "M5_ind4_l16_l64_global_ind0.300_l40.325_l160.275_l640.000_g0.100",
+      "weights": {
+        "independent": 0.3,
+        "finite": {
+          "4": 0.325,
+          "16": 0.275,
+          "64": 0.0
+        },
+        "global_shared": 0.09999999999999998
+      },
+      "family_components": [
+        "independent",
+        "4",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M1_spatial",
+      "name": "M1_spatial_l16_rho0.625",
+      "weights": {
+        "independent": 0.375,
+        "finite": {
+          "16": 0.625
+        },
+        "global_shared": 0.0
+      },
+      "family_components": [
+        "independent",
+        "16"
+      ]
+    },
+    {
+      "family": "M2_ind16_global",
+      "name": "M2_ind16_global_ind0.425_l160.575_g0.000",
+      "weights": {
+        "independent": 0.425,
+        "finite": {
+          "16": 0.575
+        },
+        "global_shared": 0.0
+      },
+      "family_components": [
+        "independent",
+        "16",
+        "global_shared"
+      ]
+    },
+    {
+      "family": "M3_ind16_l64",
+      "name": "M3_ind16_l64_ind0.500_l160.425_l640.075",
+      "weights": {
+        "independent": 0.5,
+        "finite": {
+          "16": 0.425,
+          "64": 0.07499999999999996
+        },
+        "global_shared": 0.0
+      },
+      "family_components": [
+        "independent",
+        "16",
+        "64"
+      ]
+    },
+    {
+      "family": "M4_ind16_l64_global",
+      "name": "M4_ind16_l64_global_ind0.475_l160.450_l640.050_g0.025",
+      "weights": {
+        "independent": 0.475,
+        "finite": {
+          "16": 0.45,
+          "64": 0.05
+        },
+        "global_shared": 0.02499999999999991
+      },
+      "family_components": [
+        "independent",
+        "16",
+        "64",
+        "global_shared"
+      ]
+    }
+  ]
+}

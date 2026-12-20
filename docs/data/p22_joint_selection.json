@@ -1,0 +1,20 @@
+{
+  "criterion": "minimum S_joint = 0.5*S_regional/S_regional_M1 + 0.5*S_signed/S_signed_M1, on the predeclared signed shortlist",
+  "regional_M1_name": "M1_spatial_l20_rho0.5",
+  "regional_M1_s": 0.0211223015794338,
+  "signed_M1_s": 0.013689662609917424,
+  "n_candidates_signed": 19,
+  "n_regional_total": 1798,
+  "selected": {
+    "family": "M5_ind4_l16_l64_global",
+    "name": "M5_ind4_l16_l64_global_ind0.300_l40.300_l160.300_l640.050_g0.050",
+    "weights": "{\"independent\": 0.3, \"finite\": {\"4\": 0.3, \"16\": 0.3, \"64\": 0.05}, \"global_shared\": 0.050000000000000044}",
+    "regional_s": 0.0211053244175159,
+    "signed_s": 0.013617552293454873,
+    "regional_ratio_to_M1": 0.9991962446964383,
+    "signed_ratio_to_M1": 0.9947324986365763,
+    "joint_score": 0.9969643716665073
+  },
+  "shortlist_note": "signed evaluation restricted to the calibration regional shortlist; see signed_shortlist.json",
+  "candidates_csv": "joint_candidates.csv"
+}

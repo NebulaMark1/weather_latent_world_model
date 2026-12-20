@@ -81,12 +81,18 @@ def main() -> None:
         help="label|signed_events_jsonl",
     )
     parser.add_argument("--out-csv", required=True)
+    parser.add_argument(
+        "--projections",
+        nargs="+",
+        default=list(PROJECTIONS),
+    )
     args = parser.parse_args()
+    projections = tuple(args.projections)
     rows = []
     for entry in args.entry:
         label, path = entry.split("|", 1)
         data = _read(Path(path))
-        for projection in PROJECTIONS:
+        for projection in projections:
             for scale in SCALES:
                 prefix = f"{projection}_r{scale}"
                 output = {

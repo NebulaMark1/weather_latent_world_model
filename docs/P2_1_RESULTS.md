@@ -51,12 +51,12 @@ mixture variance。regional mean、left-right、top-bottom、center-surround、
 ## 3. 小批量性能测试
 
 一窗 benchmark（1 个 calibration window、MC=20、6 lengths、5 finite rhos、
-20 global rhos、scales 8/32/64、52 个候选配置）：
+20 global rhos、scales 8/32/64、51 个候选配置）：
 
 - elapsed：**4.48 s**
 - peak CUDA memory：**1.68 GB**
 
-完整 calibration（71 个 target-valid events，同样 52 个配置）：
+完整 calibration（71 个 target-valid events，同样 51 个配置）：
 
 - elapsed：**118.08 s**
 - peak CUDA memory：**1.69 GB**
@@ -177,7 +177,7 @@ Event-level paired bootstrap（142 events）：
 - 分尺度 finite - global rho=0.3：
   - r8：-0.0003893，95% CI [-0.0005150, -0.0002771]；
   - r32：+0.0000094，95% CI [0.0000044, 0.0000150]（finite 略差）；
-  - r64：-0.0002649，95% CI [-0.0004817, -0.0000053]。
+  - r64：-0.0002649，95% CI [-0.0004810, +0.0000029]（跨 0）。
 
 Coverage90 跨尺度（event metrics）：
 
@@ -342,3 +342,14 @@ r64/r128 的 coverage 下降），同时小尺度增加方差（r8/r16 coverage 
 - partial mask、完全缺失 lead 的有限性。
 
 当前完整测试：**101 passed**。
+
+## 10. P2.2 审计修正
+
+- 本文件原先写的“52 个候选配置”应为 **51**（1 independent + 20 global +
+  30 finite）；已修正。
+- 原先 r64 finite - global rho=0.3 的手工 bootstrap CI 与
+  `p21_target_pairwise_bootstrap.csv` 不一致；现在统一采用 pairwise CSV
+  的 seed=0、142 events 结果，finite - global 为
+  **-0.0002649**，95% CI **[-0.0004810, +0.0000029]**，跨 0。
+- P2.0 global rho=0.25 与 P2.1 global rho=0.25 的差异审计、以及与 signed
+  evaluator mean projection 的采样差异说明，记录在 P2.2 报告中。

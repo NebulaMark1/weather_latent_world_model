@@ -22,6 +22,11 @@ from sevir_hwlm.evaluation.shared_noise import (  # noqa: E402
     draw_shared_noise,
     make_noise_generator,
 )
+from sevir_hwlm.evaluation.multiscale_noise import (  # noqa: E402
+    SpatialNoiseConfig,
+    combine_projection_variance,
+    sample_multiscale_noise,
+)
 from sevir_hwlm.evaluation.spatial_correlation import (  # noqa: E402
     FiniteGaussianField,
 )
@@ -106,6 +111,11 @@ def main() -> None:
         help="finite Gaussian correlation length in output pixels",
     )
     parser.add_argument(
+        "--noise-config-json",
+        default=None,
+        help="P2.2 multi-scale SpatialNoiseConfig JSON file",
+    )
+    parser.add_argument(
         "--coverage-levels",
         nargs="+",
         type=float,
@@ -146,6 +156,21 @@ def main() -> None:
         raise SystemExit(
             "--shared-noise-rho requires a local/hierarchical or A2 model"
         )
+    noise_config = (
+        SpatialNoiseConfig.from_json_file(args.noise_config_json)
+        if args.noise_config_json is not None
+        else None
+    )
+    if noise_config is not None:
+        if use_a2 or not local_gaussian:
+            raise SystemExit(
+                "--noise-config-json requires a local/hierarchical model"
+            )
+        if shared_noise_rho > 0 or correlation_length is not None:
+            raise SystemExit(
+                "use either --noise-config-json or legacy "
+                "--shared-noise-rho/--correlation-length"
+            )
     device = torch.device(
         args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     )
@@ -156,8 +181,20 @@ def main() -> None:
         torch.cuda.manual_seed_all(seed)
     noise_generator = (
         make_noise_generator(device, seed + 0x5EED)
-        if local_gaussian and not use_a2 and shared_noise_rho > 0
+        if local_gaussian
+        and not use_a2
+        and (noise_config is not None or shared_noise_rho > 0)
         else None
+    )
+    multiscale_fields = (
+        noise_config.move_fields(
+            height=int(cfg["data"].get("vil_height", 384)),
+            width=int(cfg["data"].get("vil_width", 384)),
+            device=device,
+            dtype=torch.float32,
+        )
+        if noise_config is not None
+        else {}
     )
     finite_field = (
         FiniteGaussianField(
@@ -247,57 +284,65 @@ def main() -> None:
                     )
                 component_means[sample] = pred_mean
                 component_logvars[sample] = pred_logvar
-                epsilon = torch.randn_like(pred_mean)
-                if use_a2 and shared_noise_rho > 0:
-                    shared_noise = torch.randn(
-                        (*pred_mean.shape[:3], 1, 1),
-                        device=pred_mean.device,
-                        dtype=pred_mean.dtype,
-                    )
-                    noise = (
-                        math.sqrt(1.0 - shared_noise_rho) * epsilon
-                        + math.sqrt(shared_noise_rho) * shared_noise
-                    )
-                elif (
-                    local_gaussian
-                    and not use_a2
-                    and shared_noise_rho > 0
-                    and finite_field is not None
-                    and noise_generator is not None
-                ):
-                    white = torch.randn(
-                        pred_mean.shape,
-                        device=pred_mean.device,
-                        dtype=pred_mean.dtype,
-                        generator=noise_generator,
-                    )
-                    spatial_noise = finite_field.sample(
-                        white.reshape(
-                            -1,
-                            pred_mean.shape[-2],
-                            pred_mean.shape[-1],
-                        )
-                    ).reshape_as(pred_mean)
-                    noise = combine_decoder_noise(
-                        epsilon, spatial_noise, shared_noise_rho
-                    )
-                elif (
-                    local_gaussian
-                    and not use_a2
-                    and shared_noise_rho > 0
-                    and noise_generator is not None
-                ):
-                    shared_noise = draw_shared_noise(
-                        (*pred_mean.shape[:3], 1, 1),
-                        device=pred_mean.device,
-                        dtype=pred_mean.dtype,
-                        generator=noise_generator,
-                    )
-                    noise = combine_decoder_noise(
-                        epsilon, shared_noise, shared_noise_rho
+                if noise_config is not None:
+                    noise = sample_multiscale_noise(
+                        pred_mean,
+                        noise_config,
+                        multiscale_fields,
+                        noise_generator,
                     )
                 else:
-                    noise = epsilon
+                    epsilon = torch.randn_like(pred_mean)
+                    if use_a2 and shared_noise_rho > 0:
+                        shared_noise = torch.randn(
+                            (*pred_mean.shape[:3], 1, 1),
+                            device=pred_mean.device,
+                            dtype=pred_mean.dtype,
+                        )
+                        noise = (
+                            math.sqrt(1.0 - shared_noise_rho) * epsilon
+                            + math.sqrt(shared_noise_rho) * shared_noise
+                        )
+                    elif (
+                        local_gaussian
+                        and not use_a2
+                        and shared_noise_rho > 0
+                        and finite_field is not None
+                        and noise_generator is not None
+                    ):
+                        white = torch.randn(
+                            pred_mean.shape,
+                            device=pred_mean.device,
+                            dtype=pred_mean.dtype,
+                            generator=noise_generator,
+                        )
+                        spatial_noise = finite_field.sample(
+                            white.reshape(
+                                -1,
+                                pred_mean.shape[-2],
+                                pred_mean.shape[-1],
+                            )
+                        ).reshape_as(pred_mean)
+                        noise = combine_decoder_noise(
+                            epsilon, spatial_noise, shared_noise_rho
+                        )
+                    elif (
+                        local_gaussian
+                        and not use_a2
+                        and shared_noise_rho > 0
+                        and noise_generator is not None
+                    ):
+                        shared_noise = draw_shared_noise(
+                            (*pred_mean.shape[:3], 1, 1),
+                            device=pred_mean.device,
+                            dtype=pred_mean.dtype,
+                            generator=noise_generator,
+                        )
+                        noise = combine_decoder_noise(
+                            epsilon, shared_noise, shared_noise_rho
+                        )
+                    else:
+                        noise = epsilon
                 sample_fields[sample] = pred_mean + torch.exp(
                     0.5 * pred_logvar
                 ) * noise
@@ -372,7 +417,39 @@ def main() -> None:
                         if total_var_total > 0
                         else float("nan")
                     )
-                if use_a2 and shared_noise_rho > 0:
+                if noise_config is not None:
+                    target_region, _ = regional_mean(
+                        target, target_mask, scale
+                    )
+                    mask_expanded = target_mask.unsqueeze(0).expand_as(
+                        component_means
+                    )
+                    component_region_means = regional_mean(
+                        component_means, mask_expanded, scale
+                    )[0]
+                    terms = projection_variance_terms(
+                        target_mask,
+                        component_logvars,
+                        scale,
+                        "mean",
+                        finite_fields=[
+                            multiscale_fields[length]
+                            for length, _ in noise_config.finite
+                        ],
+                    )
+                    component_vars = combine_projection_variance(
+                        terms, noise_config
+                    )
+                    analytic = regional_analytic_from_moments(
+                        target_region,
+                        component_region_means,
+                        component_vars,
+                        terms["valid"].float(),
+                        coverage_levels=coverage_levels,
+                        pit_bins=10,
+                        quantile_iterations=60,
+                    )
+                elif use_a2 and shared_noise_rho > 0:
                     analytic = regional_analytic_shared_noise_metrics(
                         target,
                         pred_mean,
@@ -494,6 +571,11 @@ def main() -> None:
                 ),
                 "shared_noise_rho": shared_noise_rho,
                 "correlation_length": correlation_length,
+                "noise_config": (
+                    noise_config.to_dict()
+                    if noise_config is not None
+                    else None
+                ),
             }
             for key, value in accum["sums"].items():
                 row[key] = value / float(accum["n_windows"])

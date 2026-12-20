@@ -1,0 +1,21 @@
+{
+  "spatial_config": {
+    "independent": 0.5,
+    "finite": [
+      {
+        "length": 16.0,
+        "weight": 0.5
+      }
+    ],
+    "global_shared": 0.0
+  },
+  "manifest_csv": "outputs/p2-diagnostics/calibration/calibration_windows_one_per_event_valid.csv",
+  "n_windows": 71,
+  "matched_rho_by_scale": {
+    "8": 0.5112980502824147,
+    "16": 0.45640379021692995,
+    "32": 0.31748263492956935,
+    "64": 0.14693408953336398,
+    "128": 0.059907046431585446
+  }
+}

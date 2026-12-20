@@ -19,6 +19,12 @@ META_KEYS = {
     "model_type",
     "shared_noise_rho",
     "correlation_length",
+    "noise_config",
+    "global_rho_per_scale",
+    "target_completely_missing",
+    "future_valid_pixels_total",
+    "future_vil_missing_fraction",
+    "missing_reason",
     "sampling",
 }
 
